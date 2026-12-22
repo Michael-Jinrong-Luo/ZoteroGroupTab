@@ -1,0 +1,20 @@
+{
+  "manifest_version": 2,
+  "name": "Group Tab",
+  "version": "0.1.3",
+  "description": "Tab groups and research workspaces for Zotero.",
+  "author": "Group Tab contributors",
+  "homepage_url": "https://github.com/group-tab/group-tab",
+  "icons": {
+    "48": "content/icons/icon.png",
+    "96": "content/icons/icon@2x.png"
+  },
+  "applications": {
+    "zotero": {
+      "id": "grouptab@group-tab.local",
+      "update_url": "https://github.com/group-tab/group-tab/releases/latest/download/updates.json",
+      "strict_min_version": "9.0",
+      "strict_max_version": "10.0.*"
+    }
+  }
+}

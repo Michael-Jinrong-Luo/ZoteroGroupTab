@@ -1,0 +1,25 @@
+# Dependencies and build output
+node_modules/
+dist/
+build/
+coverage/
+*.xpi
+*.zip
+*.log
+logs/
+addon/content/index.js
+
+# Local editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local secrets and environment
+.env
+.env.*
+
+# Local development-only records (never part of the public repo)
+DEVLOG.md
+.workbuddy-ai/
+.npmrc

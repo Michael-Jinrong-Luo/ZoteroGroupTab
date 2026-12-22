@@ -1,0 +1,666 @@
+import type { L10n } from "../../kernel/contracts";
+import type { ScopedLogger } from "../../kernel/logger";
+import type { ServiceContainer } from "../../kernel/services";
+import type { StateStore } from "../../kernel/state-store";
+import type { ItemFacts, ItemPort } from "../../core/ports";
+import type { WindowSnapshot } from "../../core/domain/types";
+import { GROUP_COLOR_HEX } from "../../core/domain/types";
+import { createIcon } from "../icons";
+
+export interface TabPreviewDeps {
+  win: Window;
+  windowId: string;
+  l10n: L10n;
+  services: ServiceContainer;
+  stateStore: StateStore;
+  logger: ScopedLogger;
+  getSnapshot(): WindowSnapshot;
+}
+
+interface ReadingLike {
+  get(itemID: number): "to-read" | "reading" | "done" | undefined;
+}
+
+interface FactsCacheEntry {
+  facts: ItemFacts | undefined;
+  at: number;
+}
+
+const SHOW_DELAY_MS = 240;
+const CACHE_TTL_MS = 60_000;
+const THUMB_REFRESH_MS = 900;
+const CARD_WIDTH = 340;
+const THUMB_WIDTH = 340;
+const THUMB_HEIGHT = 212;
+
+/**
+ * Chrome-like tab hover card: a live thumbnail captured from the tab's own
+ * content browsing context (reader <browser> or note editor <iframe>) plus
+ * full title, authors, year / publication, tags, group and reading status.
+ * Zotero's own title tooltip is suppressed while the card is visible so the
+ * information is never shown twice. Controlled by `core.ui.previewEnabled`.
+ */
+export class TabPreviewController {
+  private readonly deps: TabPreviewDeps;
+  private readonly doc: Document;
+  private card: HTMLElement | null = null;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private thumbTimer: ReturnType<typeof setInterval> | undefined;
+  private thumbSeq = 0;
+  private hoverTabId: string | null = null;
+  private hoverAnchor: HTMLElement | null = null;
+  private requestSeq = 0;
+  private readonly cache = new Map<number, FactsCacheEntry>();
+  private readonly listeners: Array<() => void> = [];
+  private readonly suppressedTitles = new Map<HTMLElement, string>();
+
+  constructor(deps: TabPreviewDeps) {
+    this.deps = deps;
+    this.doc = deps.win.document;
+    this.attach();
+  }
+
+  hide(): void {
+    if (this.timer !== undefined) {
+      clearTimeout(this.timer);
+      this.timer = undefined;
+    }
+    this.stopThumbnails();
+    this.hoverTabId = null;
+    this.hoverAnchor = null;
+    this.requestSeq += 1;
+    const card = this.card;
+    this.card = null;
+    this.clearThumbCanvas(card);
+    card?.remove();
+    this.restoreNativeTooltips();
+  }
+
+  dispose(): void {
+    this.hide();
+    for (const off of this.listeners.splice(0)) {
+      try {
+        off();
+      } catch {
+        // Ignore.
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- internal
+
+  private attach(): void {
+    const doc = this.doc;
+    const onOver = (event: Event) => this.handleOver(event as MouseEvent);
+    const onOut = (event: Event) => this.handleOut(event as MouseEvent);
+    const onScroll = () => this.hide();
+    const onDown = () => this.hide();
+    doc.addEventListener("mouseover", onOver, true);
+    doc.addEventListener("mouseout", onOut, true);
+    doc.addEventListener("mousedown", onDown, true);
+    this.deps.win.addEventListener("scroll", onScroll, true);
+    this.listeners.push(
+      () => doc.removeEventListener("mouseover", onOver, true),
+      () => doc.removeEventListener("mouseout", onOut, true),
+      () => doc.removeEventListener("mousedown", onDown, true),
+      () => this.deps.win.removeEventListener("scroll", onScroll, true),
+    );
+  }
+
+  private previewEnabled(): boolean {
+    try {
+      return this.deps.stateStore.peek().core.ui.previewEnabled !== false;
+    } catch {
+      return true;
+    }
+  }
+
+  private findAnchor(target: EventTarget | null): HTMLElement | null {
+    const element = target as Element | null;
+    if (!element || typeof element.closest !== "function") {
+      return null;
+    }
+    const sidebarRow = element.closest(".gt-tab-item[data-tab-id]") as HTMLElement | null;
+    if (sidebarRow) {
+      return sidebarRow;
+    }
+    return element.closest(".tabs-wrapper .tab[data-id]") as HTMLElement | null;
+  }
+
+  private tabIdOf(anchor: HTMLElement): string | null {
+    return anchor.getAttribute("data-tab-id") ?? anchor.getAttribute("data-id");
+  }
+
+  private handleOver(event: MouseEvent): void {
+    if (!this.previewEnabled()) {
+      return;
+    }
+    const anchor = this.findAnchor(event.target);
+    if (!anchor) {
+      return;
+    }
+    const tabId = this.tabIdOf(anchor);
+    if (!tabId) {
+      return;
+    }
+    if (this.hoverTabId === tabId && this.hoverAnchor === anchor) {
+      return;
+    }
+    this.hide();
+    this.hoverTabId = tabId;
+    this.hoverAnchor = anchor;
+    if (anchor.classList.contains("tab")) {
+      this.suppressNativeTooltip(anchor);
+    }
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      void this.show(tabId, anchor);
+    }, SHOW_DELAY_MS);
+  }
+
+  private handleOut(event: MouseEvent): void {
+    const anchor = this.hoverAnchor;
+    if (!anchor) {
+      return;
+    }
+    const related = event.relatedTarget as Node | null;
+    if (related && anchor.contains(related)) {
+      return;
+    }
+    const nextAnchor = this.findAnchor(related);
+    if (nextAnchor === anchor) {
+      return;
+    }
+    this.hide();
+  }
+
+  /**
+   * Removes the native tab title attributes so Zotero's own tooltip does not
+   * overlap the preview card. Restored as soon as the card hides.
+   */
+  private suppressNativeTooltip(anchor: HTMLElement): void {
+    const targets: HTMLElement[] = [anchor];
+    for (const node of Array.from(anchor.querySelectorAll(".tab-name")) as HTMLElement[]) {
+      targets.push(node);
+    }
+    for (const node of targets) {
+      const title = node.getAttribute("title");
+      if (title !== null) {
+        if (!this.suppressedTitles.has(node)) {
+          this.suppressedTitles.set(node, title);
+        }
+        node.removeAttribute("title");
+      }
+    }
+    try {
+      (this.doc.getElementById("html-tooltip") as any)?.hidePopup?.();
+    } catch {
+      // Ignore tooltip hide failures.
+    }
+  }
+
+  private restoreNativeTooltips(): void {
+    for (const [node, title] of this.suppressedTitles) {
+      try {
+        if (node.isConnected) {
+          node.setAttribute("title", title);
+        }
+      } catch {
+        // Ignore.
+      }
+    }
+    this.suppressedTitles.clear();
+  }
+
+  private async getFacts(itemID: number): Promise<ItemFacts | undefined> {
+    const cached = this.cache.get(itemID);
+    if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
+      return cached.facts;
+    }
+    const itemPort = this.deps.services.tryGet<ItemPort>("itemPort");
+    if (!itemPort?.getFacts) {
+      return undefined;
+    }
+    let facts: ItemFacts | undefined;
+    try {
+      facts = await itemPort.getFacts(itemID);
+    } catch {
+      facts = undefined;
+    }
+    this.cache.set(itemID, { facts, at: Date.now() });
+    return facts;
+  }
+
+  private async show(tabId: string, anchor: HTMLElement): Promise<void> {
+    if (!this.previewEnabled() || !anchor.isConnected) {
+      return;
+    }
+    const seq = ++this.requestSeq;
+    const snapshot = this.deps.getSnapshot();
+    const tab = snapshot.liveTabs.find((item) => item.tabId === tabId);
+    if (!tab) {
+      return;
+    }
+    const binding = snapshot.bindings.find(
+      (item) => item.tabId === tabId && !item.orphaned,
+    );
+    const groupView = binding
+      ? snapshot.groups.find((view) => view.group.id === binding.groupId)
+      : undefined;
+    let facts: ItemFacts | undefined;
+    if (tab.itemID !== undefined) {
+      facts = await this.getFacts(tab.itemID);
+    }
+    if (seq !== this.requestSeq || !anchor.isConnected || !this.previewEnabled()) {
+      return;
+    }
+    const card = this.buildCard(tab, groupView, facts);
+    this.card = card;
+    this.doc.documentElement.appendChild(card);
+    this.position(card, anchor);
+    if (tab.kind !== "library") {
+      this.startThumbnails(tabId, card);
+    }
+  }
+
+  private buildCard(
+    tab: WindowSnapshot["liveTabs"][number],
+    groupView: WindowSnapshot["groups"][number] | undefined,
+    facts: ItemFacts | undefined,
+  ): HTMLElement {
+    const doc = this.doc;
+    const l10n = this.deps.l10n;
+    const card = doc.createElement("div");
+    card.id = "grouptab-tab-preview";
+    card.className = "gt-tab-preview";
+    card.setAttribute("data-gt-owner", "grouptab");
+    card.setAttribute("role", "tooltip");
+
+    if (tab.kind !== "library") {
+      const thumb = doc.createElement("div");
+      thumb.className = "gt-preview-thumb";
+      // A visible canvas receives drawSnapshot() output directly: no PNG
+      // encoding, data: URL, or <img> decode per refresh.
+      const canvas = doc.createElement("canvas");
+      canvas.className = "gt-preview-thumb-canvas";
+      canvas.hidden = true;
+      thumb.appendChild(canvas);
+      const placeholder = doc.createElement("div");
+      placeholder.className = "gt-preview-thumb-placeholder";
+      placeholder.appendChild(
+        createIcon(doc, tab.kind === "note" ? "note" : "file-text", 22),
+      );
+      const label = doc.createElement("span");
+      label.className = "gt-preview-thumb-label";
+      label.textContent = l10n.t("grouptab-preview-live");
+      placeholder.appendChild(label);
+      thumb.appendChild(placeholder);
+      card.appendChild(thumb);
+    }
+
+    const body = doc.createElement("div");
+    body.className = "gt-preview-body";
+
+    const head = doc.createElement("div");
+    head.className = "gt-preview-head";
+    const kindIcon = doc.createElement("span");
+    kindIcon.className = `gt-preview-kind gt-kind-${tab.kind}`;
+    kindIcon.appendChild(
+      createIcon(doc, tab.kind === "reader" ? "file-text" : tab.kind === "note" ? "note" : "library", 14),
+    );
+    head.appendChild(kindIcon);
+    const title = doc.createElement("div");
+    title.className = "gt-preview-title";
+    title.textContent = tab.title || l10n.t("grouptab-tab-untitled");
+    head.appendChild(title);
+    body.appendChild(head);
+
+    const meta = doc.createElement("div");
+    meta.className = "gt-preview-badges";
+    const kindBadge = doc.createElement("span");
+    kindBadge.className = "gt-preview-badge";
+    kindBadge.textContent = l10n.t(`grouptab-tab-type-${tab.kind}`);
+    meta.appendChild(kindBadge);
+    if (groupView) {
+      const groupBadge = doc.createElement("span");
+      groupBadge.className = "gt-preview-badge gt-preview-group";
+      const dot = doc.createElement("span");
+      dot.className = "gt-preview-dot";
+      dot.style.background = GROUP_COLOR_HEX[groupView.group.color] ?? "#3b73d9";
+      groupBadge.appendChild(dot);
+      groupBadge.appendChild(
+        doc.createTextNode(l10n.t("grouptab-preview-in-group", { name: groupView.group.name })),
+      );
+      meta.appendChild(groupBadge);
+    }
+    const readingQueue = this.deps.services.tryGet<ReadingLike>("readingQueue");
+    if (tab.itemID !== undefined && readingQueue?.get) {
+      let status: "to-read" | "reading" | "done" | undefined;
+      try {
+        status = readingQueue.get(tab.itemID);
+      } catch {
+        status = undefined;
+      }
+      if (status) {
+        const readingBadge = doc.createElement("span");
+        readingBadge.className = `gt-preview-badge gt-preview-reading gt-reading-status-${status}`;
+        readingBadge.textContent = l10n.t("grouptab-preview-reading", {
+          status: l10n.t(`grouptab-reading-${status}`),
+        });
+        meta.appendChild(readingBadge);
+      }
+    }
+    body.appendChild(meta);
+
+    if (facts) {
+      const lines: string[] = [];
+      if (facts.authors.length) {
+        const authors =
+          facts.authors.length > 6
+            ? `${facts.authors.slice(0, 6).join(", ")} +${facts.authors.length - 6}`
+            : facts.authors.join(", ");
+        lines.push(authors);
+      }
+      const yearPub = [facts.year ? String(facts.year) : "", facts.publication ?? ""]
+        .filter(Boolean)
+        .join(" · ");
+      if (yearPub) {
+        lines.push(yearPub);
+      }
+      if (lines.length) {
+        const detail = doc.createElement("div");
+        detail.className = "gt-preview-detail";
+        for (const line of lines) {
+          const row = doc.createElement("div");
+          row.className = "gt-preview-line";
+          row.textContent = line;
+          detail.appendChild(row);
+        }
+        body.appendChild(detail);
+      }
+      if (facts.tags.length) {
+        const tags = doc.createElement("div");
+        tags.className = "gt-preview-tags";
+        for (const tag of facts.tags.slice(0, 8)) {
+          const chip = doc.createElement("span");
+          chip.className = "gt-preview-tag";
+          chip.textContent = tag;
+          tags.appendChild(chip);
+        }
+        if (facts.tags.length > 8) {
+          const more = doc.createElement("span");
+          more.className = "gt-preview-tag gt-preview-tag-more";
+          more.textContent = `+${facts.tags.length - 8}`;
+          tags.appendChild(more);
+        }
+        body.appendChild(tags);
+      }
+    } else if (tab.kind !== "library") {
+      const empty = doc.createElement("div");
+      empty.className = "gt-preview-detail gt-preview-muted";
+      empty.textContent = l10n.t("grouptab-preview-no-details");
+      body.appendChild(empty);
+    }
+
+    const footer = doc.createElement("div");
+    footer.className = "gt-preview-footer";
+    footer.textContent = l10n.t("grouptab-preview-hint");
+    body.appendChild(footer);
+
+    card.appendChild(body);
+    return card;
+  }
+
+  // ------------------------------------------------------------- live thumbnail
+
+  private findFrame(tabId: string): HTMLElement | null {
+    const container = this.doc.getElementById(tabId) as HTMLElement | null;
+    if (!container) {
+      return null;
+    }
+    const search = (root: any, depth: number): HTMLElement | null => {
+      if (!root || depth > 5) {
+        return null;
+      }
+      try {
+        const direct = root.querySelector?.(
+          "browser.reader, browser, iframe#editor-view, iframe",
+        ) as HTMLElement | null;
+        if (direct) {
+          return direct;
+        }
+        for (const el of Array.from(root.querySelectorAll?.("*") ?? []) as any[]) {
+          if (el.shadowRoot) {
+            const found = search(el.shadowRoot, depth + 1);
+            if (found) {
+              return found;
+            }
+          }
+        }
+      } catch {
+        // Cross-compartment access failed; try next candidate.
+      }
+      return null;
+    };
+    const ownShadow = (container as any).shadowRoot;
+    if (ownShadow) {
+      const found = search(ownShadow, 0);
+      if (found) {
+        return found;
+      }
+    }
+    return search(container, 0);
+  }
+
+  private async captureSnapshot(frame: HTMLElement): Promise<any | null> {
+    let bc: any;
+    try {
+      bc = (frame as any).browsingContext ?? (frame as any).contentWindow?.browsingContext;
+    } catch {
+      bc = undefined;
+    }
+    const wg = bc?.currentWindowGlobal;
+    if (!wg || typeof wg.drawSnapshot !== "function") {
+      return null;
+    }
+    let width = 0;
+    let height = 0;
+    try {
+      const contentWindow = (frame as any).contentWindow;
+      width = Number(contentWindow?.innerWidth) || 0;
+      height = Number(contentWindow?.innerHeight) || 0;
+    } catch {
+      width = 0;
+      height = 0;
+    }
+    if (!width || !height) {
+      width = 1000;
+      height = 700;
+    }
+    const scale = Math.min(0.5, 420 / width);
+    const rect = new (this.deps.win as any).DOMRect(0, 0, width, height);
+    try {
+      return await wg.drawSnapshot(rect, scale, "rgb(255, 255, 255)");
+    } catch {
+      return null;
+    }
+  }
+
+  private startThumbnails(tabId: string, card: HTMLElement): void {
+    this.stopThumbnails();
+    const seq = ++this.thumbSeq;
+    const run = async (): Promise<void> => {
+      if (seq !== this.thumbSeq || this.card !== card || !card.isConnected) {
+        return;
+      }
+      // Never capture a tab that isn't being previewed right now (or while the
+      // window's document is hidden).
+      if (this.hoverTabId !== tabId) {
+        return;
+      }
+      if (this.doc.hidden) {
+        return;
+      }
+      const frame = this.findFrame(tabId);
+      let snapshot: any | null = null;
+      if (frame) {
+        try {
+          snapshot = await this.captureSnapshot(frame);
+        } catch {
+          snapshot = null;
+        }
+      }
+      // The hover may have ended while drawSnapshot() was awaiting; drop the
+      // result without painting or retaining it.
+      if (seq !== this.thumbSeq || this.card !== card || !card.isConnected) {
+        try {
+          snapshot?.close?.();
+        } catch {
+          // Ignore.
+        }
+        return;
+      }
+      const canvas = card.querySelector(".gt-preview-thumb-canvas") as HTMLCanvasElement | null;
+      const placeholder = card.querySelector(".gt-preview-thumb-placeholder") as HTMLElement | null;
+      const label = card.querySelector(".gt-preview-thumb-label") as HTMLElement | null;
+      let drawn = false;
+      if (snapshot && canvas) {
+        try {
+          const sourceWidth = Number(snapshot.width) || 0;
+          const sourceHeight = Number(snapshot.height) || 0;
+          if (sourceWidth > 0 && sourceHeight > 0) {
+            if (canvas.width !== THUMB_WIDTH) {
+              canvas.width = THUMB_WIDTH;
+            }
+            if (canvas.height !== THUMB_HEIGHT) {
+              canvas.height = THUMB_HEIGHT;
+            }
+            // Cover-crop, aligned to the top, inside a small fixed-size canvas
+            // (same framing the previous <img> got from object-fit: cover).
+            const targetAspect = THUMB_WIDTH / THUMB_HEIGHT;
+            let sx = 0;
+            let sy = 0;
+            let sw = sourceWidth;
+            let sh = sourceHeight;
+            if (sourceWidth / sourceHeight > targetAspect) {
+              sw = sourceHeight * targetAspect;
+              sx = (sourceWidth - sw) / 2;
+            } else {
+              sh = sourceWidth / targetAspect;
+            }
+            const ctx = canvas.getContext("2d");
+            if (ctx) {
+              ctx.clearRect(0, 0, THUMB_WIDTH, THUMB_HEIGHT);
+              ctx.drawImage(
+                snapshot,
+                sx,
+                sy,
+                sw,
+                sh,
+                0,
+                0,
+                THUMB_WIDTH,
+                THUMB_HEIGHT,
+              );
+              drawn = true;
+            }
+          }
+        } catch {
+          drawn = false;
+        } finally {
+          try {
+            snapshot.close?.();
+          } catch {
+            // Ignore.
+          }
+        }
+      }
+      if (seq !== this.thumbSeq || this.card !== card) {
+        return;
+      }
+      if (drawn && canvas) {
+        canvas.hidden = false;
+        if (placeholder) {
+          placeholder.hidden = true;
+        }
+        card.classList.add("gt-preview-has-thumb");
+      } else {
+        if (canvas) {
+          canvas.hidden = true;
+          canvas.width = 0;
+          canvas.height = 0;
+        }
+        if (placeholder) {
+          placeholder.hidden = false;
+        }
+        if (label) {
+          label.textContent = this.deps.l10n.t("grouptab-preview-unavailable");
+        }
+      }
+    };
+    void run();
+    this.thumbTimer = setInterval(() => {
+      void run();
+    }, THUMB_REFRESH_MS);
+  }
+
+  private stopThumbnails(): void {
+    this.thumbSeq += 1;
+    if (this.thumbTimer !== undefined) {
+      clearInterval(this.thumbTimer);
+      this.thumbTimer = undefined;
+    }
+  }
+
+  /** Release the visible canvas bitmap as soon as the pointer leaves. */
+  private clearThumbCanvas(card: HTMLElement | null): void {
+    if (!card) {
+      return;
+    }
+    const canvas = card.querySelector(".gt-preview-thumb-canvas") as HTMLCanvasElement | null;
+    if (!canvas) {
+      return;
+    }
+    try {
+      canvas.width = 0;
+      canvas.height = 0;
+    } catch {
+      // Ignore.
+    }
+  }
+
+  private position(card: HTMLElement, anchor: HTMLElement): void {
+    const win = this.deps.win as any;
+    const rect = anchor.getBoundingClientRect();
+    const viewportW = Number(win.innerWidth ?? 1200);
+    const viewportH = Number(win.innerHeight ?? 800);
+    const cardH = card.offsetHeight || 320;
+    const cardW = card.offsetWidth || CARD_WIDTH;
+    const isNative = anchor.classList.contains("tab");
+    let left: number;
+    let top: number;
+    if (isNative) {
+      left = rect.left;
+      top = rect.bottom + 8;
+      if (top + cardH > viewportH - 8) {
+        top = Math.max(8, rect.top - cardH - 8);
+      }
+    } else {
+      const dock = this.doc.documentElement.getAttribute("data-gt-dock") ?? "right";
+      if (dock === "left") {
+        left = rect.right + 10;
+        top = rect.top - 4;
+      } else if (dock === "bottom") {
+        left = rect.left;
+        top = rect.top - cardH - 8;
+      } else {
+        left = rect.left - cardW - 10;
+        top = rect.top - 4;
+      }
+    }
+    left = Math.max(8, Math.min(left, viewportW - cardW - 8));
+    top = Math.max(8, Math.min(top, viewportH - cardH - 8));
+    card.style.left = `${Math.round(left)}px`;
+    card.style.top = `${Math.round(top)}px`;
+  }
+}
