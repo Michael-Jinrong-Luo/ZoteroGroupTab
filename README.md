@@ -2,7 +2,7 @@
 
 > Tab groups and research workspaces for Zotero — more than Chrome Tab Groups.
 
-**Status:** M3 complete + Chrome-style UI/UX polish (December 22, 2026, v0.1.3). Grouped native tabs are painted directly with their group color (no overlay tint), group pills toggle collapse in a single click, hover previews show a **live thumbnail** of the tab content with full untruncated metadata and suppress Zotero's duplicate tooltip, the vertical-tab sidebar has collapsible groups, Ctrl/Shift multi-select with an action bar, a group "⋯" menu and live previews, all configuration lives in a Zotero **Settings → Group Tab** pane, feature surfaces live in a modal tools hub, and the native tab context menu works on multi-selections (Add to group submenu, New group, Remove, Collapse/Expand, Focus, Close selected). Also includes optional native collapse, group lock, workspaces, recovery snapshots, reading queue, rules + organize wizard, focus mode, project notes, collection sync, command palette with hotkeys, diagnostics export, and structured runtime/audit logs. Verified in isolated profiles on **Zotero 9.0.3 and 10.0.11** (34-step smoke) and visually checked with real mouse interaction. Next: M4 (deferred briefly for this polish pass, still planned).
+**Status:** M3 complete + Chrome-style UI/UX polish (December 22, 2026, v0.2.1). Grouped native tabs are painted directly with their group color (no overlay tint), group pills toggle collapse in a single click, hover previews show a **live thumbnail** of the tab content with full untruncated metadata and suppress Zotero's duplicate tooltip, the vertical-tab sidebar has collapsible groups, Ctrl/Shift multi-select with an action bar, a group "⋯" menu and live previews, all configuration lives in a Zotero **Settings → Group Tab** pane, feature surfaces live in a modal tools hub, and the native tab context menu works on multi-selections (Add to group submenu, New group, Remove, Collapse/Expand, Focus, Close selected). Also includes optional native collapse, group lock, workspaces, recovery snapshots, reading queue, rules + organize wizard, focus mode, project notes, collection sync, command palette with hotkeys, diagnostics export, and structured runtime/audit logs. Verified in isolated profiles on **Zotero 9.0.3 and 10.0.11** (40-step smoke) and visually checked with real mouse interaction. Next: M4 follow-ups — read-only shared workspace export/import. Zotero 7 is no longer supported; 9.x and 10.x only. The first M4 slice (stable extension API, directory workspace sync, archive, preview unload fix) is in v0.2.0.
 
 **Read in Chinese:** [中文 README](README.zh-CN.md) · [中文架构文档](docs/02-architecture.md) · [中文扩展模型](docs/03-extension-model.md)
 
@@ -21,7 +21,7 @@ Group Tab is not a recoloring layer for Zotero tabs. It is a **tab-grouping laye
 | Item | Decision |
 | --- | --- |
 | Zotero versions | **9.0 and 10.0.x first** (current stable: 10.0.11, Firefox 140 ESR) |
-| Zotero 7 | Planned later through a compatibility layer; not part of the first release |
+| Zotero 7 | Not supported — 9.x and 10.x only (user decision, 2026-12-22) |
 | UI languages | Simplified Chinese and English |
 | Data | Local-first JSON state + import/export; no native sync in v1 |
 | Release | GitHub first; plugin marketplace after the plugin is stable |
@@ -82,11 +82,13 @@ The design documents are currently written in Chinese. English translations will
 - **Reliable single-click collapse (v0.1.1)** — clicking the group pill, the sidebar group title/header, or the collapsed hint toggles collapse in one click; click handlers always read live state (no stale closures), the group pill is reused across refreshes and responds on pointer-down, and the collapsed hint has no duplicate chevron. **Key fix:** the native tab bar is a Windows window-drag region (`-moz-window-dragging: drag`); the pill overlay now explicitly sets `-moz-window-dragging: no-drag`, otherwise real mouse clicks are classified as `HTCAPTION` (window drags) and never reach the page. Empty tab-bar space remains draggable.
 - **New pill placement (v0.1.2)** — collapsed group pills move to the window menu bar after Help and leave no placeholder in the tab strip. Several collapsed groups line up in group order; when they run out of room they fold into a `⋯ N` pill that opens a chooser for the hidden collapsed groups. Expanded pills return to the tab strip as compact, 22px-high Chrome-like leading labels before their group's first tab (no count shown while expanded). `tabbar.groupChip.after` now receives `placement` (`tabbar` / `menubar`), so feature contributions keep working in both locations.
 - **Interaction fixes (v0.1.3)** — group context-menu items now really execute their commands (fixes the chrome-environment outside-click check treating an inside mousedown as outside and closing the menu first); the menu-bar `⋯ N` overflow pill now opens a chooser listing the hidden collapsed groups (color dot / name / count), and the chosen group expands; the floating “Show panel” pill can be dragged and remembers its position without accidentally opening the panel; previews draw directly onto one in-memory canvas and are cleared the moment the pointer leaves.
+- **v0.2.0 — rename, archive, real preview, M4 foundation** — the group menu now has *Rename* (in-window prompt; sidebar double-click still works). **Archive group** saves metadata and member descriptors, closes the tabs and removes the group from active workspaces; the hub **Archive** tab restores it with the same id (reopening tabs and keeping group-notes / collection links) or deletes it permanently. Preview now wakes a Zotero-unloaded reader/note tab in the background for the hovered tab only, captures it without changing selection, and lets Zotero unload it again on leave — fixing “Preview unavailable” on older tabs. M4 adds the stable `Zotero.GroupTab.api` (scoped third-party extensions: commands / menus / slots / palette / events), a directory workspace-sync adapter with three-way merge, revisioned tombstones and actionable conflicts, and the `examples/ai-organizer` reference plugin. See [`docs/m4-public-api.md`](docs/m4-public-api.md).
+- **Preview flicker fix & scope (v0.2.1)** — hover previews no longer loop. Tabs woken for preview are no longer unloaded on pointer leave (Zotero's unload rebuilds the native tab DOM under the cursor); Zotero's own LRU unload manages memory instead. A 120ms hide grace, `:hover` verification for re-render mouseouts, same-tab anchor adoption and scroll repositioning keep the card steady while a reader finishes loading. Zotero 7 is explicitly **not supported**; only 9.x / 10.x are maintained and tested.
 - **Settings pane inlined** — the Group Tab Settings pane (markup, styles, script, nav icon) is registered as inline `data:` URLs, so it loads even if auxiliary files cannot be read from the XPI; the pane script is exception-safe.
 
-**Planned (M4, deferred briefly on 2026-12-22 but still next):**
-- Public extension API for third-party plugins, sync adapter, shared workspaces, Zotero 7 compatibility layer
-- AI-assisted triage — not built in; planned as a third-party reference extension after the public API lands
+**M4 first slice shipped in v0.2.0; remaining follow-ups:**
+- Read-only shared workspace export/import.
+- AI-assisted triage is **not built into the core**; the standalone `examples/ai-organizer` reference plugin shows the public API, offline heuristics, and optional user-configured LLM endpoint (no bundled key, no network by default).
 
 ## Roadmap at a glance
 
@@ -97,7 +99,7 @@ The design documents are currently written in Chinese. English translations will
 | M2 | Workspaces, snapshots + recovery center, reading queue, batch open, duplicate cleanup, group sort, command palette, group hotkeys |
 | M3 | Rules + organize wizard, focus mode, group notes, collection sync |
 | UI polish | Settings pane, vertical-tab sidebar, hover preview, multi-select, tools hub, theme-aware styling (2026-12-22) |
-| M4 | Public extension API, sync adapter, shared workspaces, Zotero 7 compatibility layer; AI triage reference extension afterward |
+| M4 | Public extension API, sync adapter, shared workspaces; AI triage reference extension afterward (Zotero 9/10 only) |
 
 ## Logging
 

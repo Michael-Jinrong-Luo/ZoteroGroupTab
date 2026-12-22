@@ -235,11 +235,13 @@ ctx.events.before('group:beforeDelete', async (payload) => {
 
 | 级别 | 范围 | 承诺 |
 | --- | --- | --- |
-| **Stable** | `FeatureModule`、`FeatureContext`、`ctx.storage`、`ctx.commands`、`ctx.slots`、`ctx.events.on/before/emit`、核心事件名与载荷、已发布的插槽 ID、`CommandBus.execute` | 遵循 SemVer；只加可选字段；破坏性变更需大版本 + 迁移说明 |
-| **Beta** | 规则贡献点、导入导出贡献点、`Zotero.GroupTab` 外部 API（M4） | 可能小版本调整，变更写 CHANGELOG |
+| **Stable** | `FeatureModule`、`FeatureContext`、`ctx.storage`、`ctx.commands`、`ctx.slots`、`ctx.events.on/before/emit`、核心事件名与载荷、已发布的插槽 ID、`CommandBus.execute`、`Zotero.GroupTab.api`（apiVersion 1，v0.2.0） | 遵循 SemVer；只加可选字段；破坏性变更需大版本 + 迁移说明 |
+| **Beta** | 规则贡献点、导入导出贡献点 | 可能小版本调整，变更写 CHANGELOG |
 | **Internal** | 内核内部类、适配器实现、`tabbar-selectors.ts`、`state.json` 的 `ext` 内部结构 | 不对外承诺；`state.json` 只保证通过迁移兼容 |
 
-外部插件（M4）只允许访问 `Zotero.GroupTab` 命名空间，不直接 import 内部模块、不读内部状态文件。公开 API 由内核在 `app:ready` 后挂到 `Zotero.GroupTab`，`shutdown` 时删除。
+外部插件（M4）只允许访问 `Zotero.GroupTab` 命名空间（`api` / `preferences`），不直接 import 内部模块、不读内部状态文件。`api.createExtension()` 返回带所有权的扩展句柄，`ext.dispose()` 只移除该扩展的贡献。完整接口、归档 / 同步 / 兼容状态见 [`m4-public-api.md`](m4-public-api.md)。
+
+M4 新增开放窗口（v0.2.0）：`groupArchive` 服务与 `group:beforeArchive` / `group:archived` / `group:unarchived` 事件；`workspaceSync` 服务与 `workspace-sync:completed` / `workspace-sync:resolved` 事件；`sync.now` / `sync.configure` / `sync.resolveConflict` 命令；工具中心新增 **Archive** 与 **Workspace sync** 面板（`hub.panels` 插槽）；`workspace.putSynced` / `workspace.removeSynced` 供同步适配器使用。第三方示例 `examples/ai-organizer/` 只使用 Stable 的 `Zotero.GroupTab.api`。
 
 ## 8. 防护栏（防止「开放」变成「失控」）
 

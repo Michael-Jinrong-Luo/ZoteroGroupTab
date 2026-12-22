@@ -2,6 +2,49 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与语义化版本。
 
+## [0.2.1] - 2026-12-22
+
+### Fixed
+
+- **悬停预览循环闪烁**：v0.2.0 在鼠标移开时会立即卸载“为预览唤醒”的未加载标签；Zotero 的 `unload` 会移除并重建原生标签 DOM，鼠标仍停在原位置就会再次触发悬停，形成「加载 → 卸载 → 重新加载」循环。现在预览唤醒的标签在指针移开后**保持已加载**（由 Zotero 自己的 LRU 卸载机制管理），不再重建标签 DOM。
+- **交互平滑**：`mouseout` 后延迟 120ms 再隐藏（`HIDE_GRACE_MS`）。若标签被 Zotero 重新渲染：同一 tab id 的新节点会被采纳并重新定位卡片，不重建预览；`relatedTarget` 为空的 mouseout 会用 `anchor.matches(":hover")` 确认指针是否仍在标签上（Zotero 加载 reader 时会触发这种 mouseout），避免误隐藏；子节点重渲染的 mouseout 直接忽略；锚点断开时短暂等待新节点（最多 1.2s）。窗口 `mouseleave` 立即隐藏。
+- **滚动不再误隐藏**：滚动事件只重新定位卡片；只有悬停的标签/侧边栏行滚出视口时才隐藏。阅读器加载触发的无关内容滚动不会再让预览闪烁。
+- 移除已无用途的 `TabPort.releaseTabPreview` 与适配器的 `previewLoaded` 追踪，避免死代码。
+
+### Changed
+
+- **明确不再支持 Zotero 7**：只支持并验证 Zotero 9.x / 10.x（`strict_min_version: "9.0"`、`strict_max_version: "10.0.*"` 不变）。移除 README / 路线图 / 产品计划 / 架构 / M4 文档中的 Zotero 7 兼容承诺，新增 ADR-013 取代 ADR-001 中 Zotero 7 部分；不实现旧菜单注入 / 旧 FTL / 7.x 冒烟。能力探测保留用于 9/10 小版本差异与可选功能降级。
+- 版本升至 `0.2.1`。
+
+### Tests
+
+- 单测 **68 项**通过（13 文件）。
+- 预览未加载标签冒烟更新：强制 `Zotero_Tabs.unload(readerTabId)` → 悬停后台唤醒并截图、不切换选中标签 → 模拟加载时标签 DOM 重渲染的 `mouseout`（无 relatedTarget）后 450ms 内卡片零移除（MutationObserver）→ 正常移开隐藏卡片且标签保持 `reader`（不再 `-unloaded`）。两版本 40 步冒烟通过结果见 DEVLOG。
+
+## [0.2.0] - 2026-12-22
+
+### Added
+
+- **分组重命名入口**：分组右键菜单新增「重命名」，打开窗口内文本输入框（预填当前名称，Enter 保存 / Esc 取消）。原侧边栏双击重命名继续可用；`group.rename` 命令不变，新增 `group.renamePrompt`。
+- **分组归档（`group-archive` 功能）**：右键「归档分组」保存分组元数据与成员描述、关闭成员标签并从活动工作区移除；工具中心新增 **归档** 页，可恢复（用原 group id 重新创建、后台重新打开成员并重新绑定，关联的课题笔记 / 收藏夹数据自动保留）或永久删除（带确认，并清理关联数据）。锁定分组会阻止归档。新增 `groupArchive` 服务、`group:beforeArchive` / `group:archived` / `group:unarchived` / `group:archiveDeleted` 事件；`CreateGroupInput` 支持恢复用 `id` / `createdAt`。
+- **M4 稳定扩展 API（apiVersion 1）**：`Zotero.GroupTab.api.createExtension({id,name,version})` 返回带作用域的扩展句柄，可注册命令、菜单、插槽、命令面板提供者、设置区段、事件 / 拦截器，并可 `execute` / `toast` / `getWindowIds` / `getSnapshot`；`ext.dispose()` 只移除本扩展贡献。完整文档 [`docs/m4-public-api.md`](docs/m4-public-api.md)。
+- **M4 工作区目录同步（`workspace-sync` 功能）**：`sync.configure` 选择目录，`sync.now` 对已保存工作区做三方合并（基于 `base` 内容指纹）：仅本地变更推送、仅远程变更拉取、双方不同修改保留为冲突；删除通过带 revision 的 tombstone 传播；`sync.resolveConflict` 支持 `local` / `remote` / `both`（both 会把远程版本另存为冲突副本并同步）。工具中心新增 **工作区同步** 页显示目录、上次同步、统计与可操作的冲突按钮。共享文件为目录内 `workspace-sync.json`（`formatVersion: 1`）。新增 `workspaceSync` 服务、`workspace-sync:completed` / `workspace-sync:resolved` 事件、`workspace.putSynced` / `workspace.removeSynced` 适配器窗口。
+- **M4 第三方参考扩展**：`examples/ai-organizer/` 是独立（不打包进核心 XPI）的示例插件，只通过 `Zotero.GroupTab.api` 注册命令与 `hub.panels` 插槽：默认离线启发式命名建议；用户自行设置 OpenAI 兼容 endpoint / key 后才发起 LLM 请求（不内置密钥、不默认联网）。详见其 README。
+
+### Fixed
+
+- **Preview 一直显示 “Preview unavailable”**：根因是 Zotero 10 会卸载较久未用的 reader / note 标签（`reader-unloaded` / `note-unloaded`），这些 `tab-content` 没有 iframe，旧预览只查找已加载的 frame。现在对悬停的未加载标签调用 `Zotero_Tabs` 自己的 load hook 在后台唤醒它（不切换当前标签），等待 frame 后捕获，指针移开时再让 Zotero 卸载（仅当用户没有选中该标签）；新增 `TabPort.prepareTabPreview` / `releaseTabPreview` 与 `grouptab-preview-loading` 文案。修复适用于后台标签、已选标签与未加载标签。
+
+### Changed
+
+- 工具中心新增归档与同步面板；README / 扩展模型 / M4 API 文档更新；`strict_min_version` 仍为 `9.0`（Zotero 7 实机兼容层与只读共享导出留待下一批，见文档）。
+- 版本升至 `0.2.0`。
+
+### Tests
+
+- 单测 **68 项**（13 文件）通过：新增分组归档（归档→恢复→永久删除、锁定阻止归档）、公共 API（作用域注册 / 执行 / 事件 / dispose / 重复 id）、工作区同步（推送→拉取→删除墓碑→冲突→both 解决）。
+- Zotero 10.0.11 / 9.0.3 实机冒烟 40 步（含新增 `ui.group_rename_prompt`、`m4.public_api`、`m4.workspace_sync`；预览步骤会强制卸载 reader 标签并验证后台唤醒、不切换选中标签、移开后重新卸载）。
+
 ## [0.1.3] - 2026-12-22
 
 ### Fixed

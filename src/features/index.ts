@@ -1,6 +1,7 @@
 import type { FeatureModule } from "../kernel/contracts";
 import { batchOpenFeature } from "./batch-open";
 import { collectionSyncFeature } from "./collection-sync";
+import { groupArchiveFeature } from "./group-archive";
 import { coreUiFeature } from "./core-ui";
 import { diagnosticsFeature } from "./diagnostics";
 import { focusModeFeature } from "./focus-mode";
@@ -19,6 +20,7 @@ import { recoveryCenterFeature } from "./recovery-center";
 import { rulesFeature } from "./rules";
 import { tabMenuFeature } from "./tab-menu";
 import { workspacesFeature } from "./workspaces";
+import { workspaceSyncFeature } from "./workspace-sync";
 
 /**
  * Feature modules in registration order. Dependencies are resolved
@@ -39,11 +41,13 @@ export const FEATURE_MODULES: FeatureModule[] = [
   groupHotkeysFeature,
   recoveryCenterFeature,
   workspacesFeature,
+  workspaceSyncFeature,
   readingQueueFeature,
   rulesFeature,
   organizeWizardFeature,
   focusModeFeature,
   groupNotesFeature,
   collectionSyncFeature,
+  groupArchiveFeature,
   diagnosticsFeature,
 ];

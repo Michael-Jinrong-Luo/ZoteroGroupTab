@@ -2,7 +2,7 @@ import type { L10n } from "../../kernel/contracts";
 import type { ScopedLogger } from "../../kernel/logger";
 import type { ServiceContainer } from "../../kernel/services";
 import type { StateStore } from "../../kernel/state-store";
-import type { ItemFacts, ItemPort } from "../../core/ports";
+import type { ItemFacts, ItemPort, TabPort } from "../../core/ports";
 import type { WindowSnapshot } from "../../core/domain/types";
 import { GROUP_COLOR_HEX } from "../../core/domain/types";
 import { createIcon } from "../icons";
@@ -27,6 +27,7 @@ interface FactsCacheEntry {
 }
 
 const SHOW_DELAY_MS = 240;
+const HIDE_GRACE_MS = 120;
 const CACHE_TTL_MS = 60_000;
 const THUMB_REFRESH_MS = 900;
 const CARD_WIDTH = 340;
@@ -53,6 +54,13 @@ export class TabPreviewController {
   private readonly cache = new Map<number, FactsCacheEntry>();
   private readonly listeners: Array<() => void> = [];
   private readonly suppressedTitles = new Map<HTMLElement, string>();
+  /**
+   * Delayed hide: Zotero re-renders a tab after its reader finishes loading,
+   * which briefly produces a mouseout for the old DOM node. Waiting a moment
+   * lets the same tab be adopted instead of flashing the card.
+   */
+  private hideTimer: ReturnType<typeof setTimeout> | undefined;
+  private hideNeedsHoverCheck = false;
 
   constructor(deps: TabPreviewDeps) {
     this.deps = deps;
@@ -61,10 +69,12 @@ export class TabPreviewController {
   }
 
   hide(): void {
+    this.hideNeedsHoverCheck = false;
     if (this.timer !== undefined) {
       clearTimeout(this.timer);
       this.timer = undefined;
     }
+    this.cancelHideTimer();
     this.stopThumbnails();
     this.hoverTabId = null;
     this.hoverAnchor = null;
@@ -93,17 +103,20 @@ export class TabPreviewController {
     const doc = this.doc;
     const onOver = (event: Event) => this.handleOver(event as MouseEvent);
     const onOut = (event: Event) => this.handleOut(event as MouseEvent);
-    const onScroll = () => this.hide();
+    const onScroll = () => this.handleScroll();
     const onDown = () => this.hide();
+    const onLeave = () => this.hide();
     doc.addEventListener("mouseover", onOver, true);
     doc.addEventListener("mouseout", onOut, true);
     doc.addEventListener("mousedown", onDown, true);
     this.deps.win.addEventListener("scroll", onScroll, true);
+    this.deps.win.addEventListener("mouseleave", onLeave);
     this.listeners.push(
       () => doc.removeEventListener("mouseover", onOver, true),
       () => doc.removeEventListener("mouseout", onOut, true),
       () => doc.removeEventListener("mousedown", onDown, true),
       () => this.deps.win.removeEventListener("scroll", onScroll, true),
+      () => this.deps.win.removeEventListener("mouseleave", onLeave),
     );
   }
 
@@ -143,9 +156,16 @@ export class TabPreviewController {
     if (!tabId) {
       return;
     }
-    if (this.hoverTabId === tabId && this.hoverAnchor === anchor) {
+    if (this.hoverTabId === tabId) {
+      // Same tab. Zotero re-renders a tab's DOM when a reader finishes loading;
+      // adopt the fresh node and keep the current card instead of flashing it.
+      this.cancelHideTimer();
+      if (this.hoverAnchor !== anchor) {
+        this.adoptAnchor(anchor);
+      }
       return;
     }
+    this.cancelHideTimer();
     this.hide();
     this.hoverTabId = tabId;
     this.hoverAnchor = anchor;
@@ -167,11 +187,129 @@ export class TabPreviewController {
     if (related && anchor.contains(related)) {
       return;
     }
+    if (!related && event.target !== anchor) {
+      // Zotero re-renders children inside the hovered tab while its reader
+      // loads; removing the old child produces a bubbling mouseout with no
+      // relatedTarget even though the pointer never left the tab.
+      try {
+        if (anchor.contains(event.target as Node)) {
+          return;
+        }
+      } catch {
+        // Ignore and continue as a normal leave.
+      }
+    }
     const nextAnchor = this.findAnchor(related);
     if (nextAnchor === anchor) {
       return;
     }
-    this.hide();
+    // A mouseout without a relatedTarget can come from Zotero re-rendering
+    // the tab while its reader loads. Verify the pointer is really gone with
+    // :hover before hiding (see scheduleHide()).
+    this.hideNeedsHoverCheck = !related;
+    this.scheduleHide();
+  }
+
+  private scheduleHide(): void {
+    if (this.hideTimer !== undefined) {
+      return;
+    }
+    let attempts = 0;
+    const attempt = (): void => {
+      this.hideTimer = undefined;
+      if (this.hideNeedsHoverCheck && this.hoverAnchor?.isConnected) {
+        let hovered = false;
+        try {
+          hovered = this.hoverAnchor.matches(":hover");
+        } catch {
+          // Treat as not hovered.
+        }
+        if (hovered) {
+          this.hideNeedsHoverCheck = false;
+          if (this.card) {
+            this.position(this.card, this.hoverAnchor);
+          }
+          return;
+        }
+      }
+      // Zotero re-renders a tab when its reader finishes loading. If the old
+      // anchor was removed but a fresh node for the same tab exists, adopt it
+      // and keep the preview instead of flashing.
+      if (this.hoverTabId && this.hoverAnchor && !this.hoverAnchor.isConnected) {
+        const replacement = this.findAnchorForTab(this.hoverTabId);
+        if (replacement) {
+          this.adoptAnchor(replacement);
+          return;
+        }
+        // The tab bar may be between the remove and re-insert steps of a
+        // React re-render. Wait briefly for the new node before giving up.
+        if (attempts < 12) {
+          attempts += 1;
+          this.hideTimer = setTimeout(attempt, 100);
+          return;
+        }
+      }
+      this.hide();
+    };
+    this.hideTimer = setTimeout(attempt, HIDE_GRACE_MS);
+  }
+
+  private cancelHideTimer(): void {
+    if (this.hideTimer !== undefined) {
+      clearTimeout(this.hideTimer);
+      this.hideTimer = undefined;
+    }
+    this.hideNeedsHoverCheck = false;
+  }
+
+  private adoptAnchor(anchor: HTMLElement): void {
+    this.hoverAnchor = anchor;
+    if (anchor.classList.contains("tab")) {
+      this.suppressNativeTooltip(anchor);
+    }
+    if (this.card) {
+      this.position(this.card, anchor);
+    }
+  }
+
+  private findAnchorForTab(tabId: string): HTMLElement | null {
+    try {
+      const candidates = this.doc.querySelectorAll(
+        ".tabs-wrapper .tab[data-id], .gt-tab-item[data-tab-id]",
+      );
+      for (const node of Array.from(candidates) as HTMLElement[]) {
+        if (this.tabIdOf(node) === tabId) {
+          return node;
+        }
+      }
+    } catch {
+      // Ignore lookup failures.
+    }
+    return null;
+  }
+
+  /**
+   * Scroll from unrelated content (e.g. the reader finishing its layout) must
+   * not hide a hovered card. Reposition against the anchor instead; hide only
+   * if the anchor itself has scrolled out of view.
+   */
+  private handleScroll(): void {
+    if (!this.hoverAnchor) {
+      return;
+    }
+    if (!this.hoverAnchor.isConnected) {
+      this.scheduleHide();
+      return;
+    }
+    const rect = this.hoverAnchor.getBoundingClientRect();
+    const height = Number((this.deps.win as any).innerHeight) || 0;
+    if (rect.width <= 0 || rect.height <= 0 || rect.bottom <= 0 || rect.top >= height) {
+      this.hide();
+      return;
+    }
+    if (this.card) {
+      this.position(this.card, this.hoverAnchor);
+    }
   }
 
   /**
@@ -489,6 +627,7 @@ export class TabPreviewController {
   private startThumbnails(tabId: string, card: HTMLElement): void {
     this.stopThumbnails();
     const seq = ++this.thumbSeq;
+    let running = false;
     const run = async (): Promise<void> => {
       if (seq !== this.thumbSeq || this.card !== card || !card.isConnected) {
         return;
@@ -501,7 +640,48 @@ export class TabPreviewController {
       if (this.doc.hidden) {
         return;
       }
-      const frame = this.findFrame(tabId);
+      const label = card.querySelector(".gt-preview-thumb-label") as HTMLElement | null;
+      let frame = this.findFrame(tabId);
+      if (!frame) {
+        // Zotero 10 unloads less-recently-used reader/note tabs to save memory
+        // ("reader-unloaded"); their tab-content is empty until selected. Wake
+        // just this tab in the background for the hover preview. It is left
+        // loaded afterwards (Zotero's own LRU unload manages it) — unloading
+        // here would rebuild the tab DOM under the pointer and make the
+        // preview flicker in a loop.
+        const liveTab = this.deps.getSnapshot().liveTabs.find((item) => item.tabId === tabId);
+        const rawType = String((liveTab as any)?.rawType ?? "");
+        const tabPort = this.deps.services.tryGet<TabPort>("tabPort");
+        if (rawType.endsWith("-unloaded") && tabPort?.prepareTabPreview) {
+          if (label) {
+            label.textContent = this.deps.l10n.t("grouptab-preview-loading");
+          }
+          let woken = false;
+          try {
+            woken = await tabPort.prepareTabPreview(this.deps.windowId, tabId);
+          } catch {
+            woken = false;
+          }
+          if (seq !== this.thumbSeq || this.card !== card || !card.isConnected) {
+            return;
+          }
+          if (woken) {
+            frame = await this.waitForFrame(tabId, 2500, seq);
+            if (frame) {
+              try {
+                // Background tabs have an inactive docShell; activating it lets
+                // Gecko paint the freshly created reader for drawSnapshot().
+                (frame as any).docShellIsActive = true;
+              } catch {
+                // Ignore; drawSnapshot() may still work.
+              }
+            }
+          }
+          if (seq !== this.thumbSeq || this.card !== card) {
+            return;
+          }
+        }
+      }
       let snapshot: any | null = null;
       if (frame) {
         try {
@@ -522,7 +702,6 @@ export class TabPreviewController {
       }
       const canvas = card.querySelector(".gt-preview-thumb-canvas") as HTMLCanvasElement | null;
       const placeholder = card.querySelector(".gt-preview-thumb-placeholder") as HTMLElement | null;
-      const label = card.querySelector(".gt-preview-thumb-label") as HTMLElement | null;
       let drawn = false;
       if (snapshot && canvas) {
         try {
@@ -598,10 +777,37 @@ export class TabPreviewController {
         }
       }
     };
-    void run();
-    this.thumbTimer = setInterval(() => {
-      void run();
-    }, THUMB_REFRESH_MS);
+    const tick = (): void => {
+      if (running) {
+        return;
+      }
+      running = true;
+      void run().finally(() => {
+        running = false;
+      });
+    };
+    tick();
+    this.thumbTimer = setInterval(tick, THUMB_REFRESH_MS);
+  }
+
+  /** Wait briefly for the freshly woken tab to create its reader/note frame. */
+  private async waitForFrame(
+    tabId: string,
+    timeoutMs: number,
+    seq: number,
+  ): Promise<HTMLElement | null> {
+    const started = Date.now();
+    while (Date.now() - started < timeoutMs) {
+      if (seq !== this.thumbSeq) {
+        return null;
+      }
+      const frame = this.findFrame(tabId);
+      if (frame) {
+        return frame;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 120));
+    }
+    return null;
   }
 
   private stopThumbnails(): void {

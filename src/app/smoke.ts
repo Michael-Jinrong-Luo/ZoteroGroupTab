@@ -90,7 +90,7 @@ export async function runM1Smoke(deps: SmokeDeps): Promise<void> {
       platformVersion: String(Services.appinfo?.platformVersion ?? "unknown"),
       locale: String(Zotero.locale ?? "unknown"),
       windowId,
-      pluginVersion: String(Zotero.GroupTab ? "0.1.3" : "unknown"),
+      pluginVersion: String(Zotero.GroupTab ? "0.2.1" : "unknown"),
     },
     steps,
     passed: false,
@@ -428,9 +428,17 @@ export async function runM1Smoke(deps: SmokeDeps): Promise<void> {
         "batch-open",
         "duplicate-tabs",
         "focus-mode",
+        "group-archive",
       ]) {
         assert(navTabs.some((tab) => tab.startsWith(id)), `hub tab missing: ${id}`);
       }
+      const archiveTab = hub!.querySelector(
+        '.gt-hub-tab[data-hub-tab^="group-archive"]',
+      ) as HTMLElement | null;
+      assert(archiveTab, "archive hub tab missing");
+      archiveTab!.click();
+      await delay(100);
+      assert(hub!.querySelector(".gt-archive"), "archive panel missing after switching hub tab");
       const readingTab = hub!.querySelector(
         '.gt-hub-tab[data-hub-tab^="reading-queue"]',
       ) as HTMLElement | null;
@@ -595,10 +603,10 @@ export async function runM1Smoke(deps: SmokeDeps): Promise<void> {
       );
       assert(thumb, "live thumbnail not captured for loaded tab");
       const thumbSize = `${thumb!.width}x${thumb!.height}`;
-      row!.dispatchEvent(
+      doc.documentElement.dispatchEvent(
         new (win as any).MouseEvent("mouseout", { bubbles: true, relatedTarget: doc.body }),
       );
-      const hidden = await waitFor(() => (!doc.querySelector("#grouptab-tab-preview") ? true : null), 1500);
+      const hidden = await waitFor(() => (!doc.querySelector("#grouptab-tab-preview") ? true : null), 2500);
       assert(hidden, "preview card did not hide");
       assert(
         thumb!.width === 0 && thumb!.height === 0,
@@ -623,10 +631,10 @@ export async function runM1Smoke(deps: SmokeDeps): Promise<void> {
         nativeTitle!.getAttribute("title") === null,
         "native tab title attribute was not suppressed (duplicate tooltip)",
       );
-      nativeTab!.dispatchEvent(
+      doc.documentElement.dispatchEvent(
         new (win as any).MouseEvent("mouseout", { bubbles: true, relatedTarget: doc.body }),
       );
-      await waitFor(() => (!doc.querySelector("#grouptab-tab-preview") ? true : null), 1500);
+      await waitFor(() => (!doc.querySelector("#grouptab-tab-preview") ? true : null), 2500);
       assert(
         Boolean(nativeTitle!.getAttribute("title")),
         "native tab title was not restored after preview",
@@ -719,10 +727,167 @@ export async function runM1Smoke(deps: SmokeDeps): Promise<void> {
         );
         assert(thumb, "live thumbnail not captured for reader tab");
         const size = `${thumb!.width}x${thumb!.height}`;
-        nativeTab!.dispatchEvent(
+        doc.documentElement.dispatchEvent(
           new (win as any).MouseEvent("mouseout", { bubbles: true, relatedTarget: doc.body }),
         );
-        return `readerThumb=${size}`;
+        const firstReaderHidden = await waitFor(
+          () => (!doc.querySelector("#grouptab-tab-preview") ? true : null),
+          2500,
+        );
+        assert(firstReaderHidden, "reader preview did not hide after the pointer left");
+        await delay(80);
+        // Background tabs are the normal hover case: the pointer is over a
+        // tab the user has NOT selected. Verify the live preview still renders.
+        assert(tabA, "missing note tab for background preview test");
+        await deps.execute("tab.select", { tabId: tabA });
+        await delay(350);
+        nativeTab!.dispatchEvent(
+          new (win as any).MouseEvent("mouseover", { bubbles: true }),
+        );
+        const backgroundThumb = await waitFor(
+          () => {
+            const canvas = doc.querySelector(
+              "#grouptab-tab-preview .gt-preview-thumb-canvas",
+            ) as HTMLCanvasElement | null;
+            return canvas && !canvas.hidden && canvas.width > 0 && canvas.height > 0
+              ? canvas
+              : null;
+          },
+          5000,
+        );
+        assert(backgroundThumb, "preview unavailable for a background tab");
+        doc.documentElement.dispatchEvent(
+          new (win as any).MouseEvent("mouseout", { bubbles: true, relatedTarget: doc.body }),
+        );
+        const backgroundHidden = await waitFor(
+          () => (!doc.querySelector("#grouptab-tab-preview") ? true : null),
+          2500,
+        );
+        assert(backgroundHidden, "background preview did not hide after the pointer left");
+        // Zotero 10 lazily unloads older reader tabs ("reader-unloaded") and
+        // their tab-content has no frame until selected. Verify the preview
+        // wakes just the hovered tab in the background and captures it without
+        // changing the selected tab.
+        const Tabs = (win as any).Zotero_Tabs;
+        assert(Tabs && typeof Tabs.unload === "function", "Zotero_Tabs.unload missing");
+        assert(!Tabs.canUnload || Tabs.canUnload(readerTabId), "reader tab cannot be unloaded");
+        Tabs.unload(readerTabId);
+        await delay(500);
+        const unloadedTab = tabPort.listTabs(windowId).find((tab) => tab.tabId === readerTabId);
+        assert(
+          unloadedTab && String(unloadedTab.rawType ?? "").endsWith("-unloaded"),
+          `reader tab did not become unloaded: ${unloadedTab?.rawType}`,
+        );
+        const unloadedNative = await waitFor(
+          () =>
+            doc.querySelector(
+              `.tabs-wrapper .tab[data-id="${readerTabId}"]`,
+            ) as HTMLElement | null,
+          2500,
+        );
+        assert(unloadedNative, "unloaded reader native tab missing");
+        assert(tabPort.getSelectedTabId(windowId) === tabA, "background setup changed the selected tab");
+        unloadedNative!.dispatchEvent(
+          new (win as any).MouseEvent("mouseover", { bubbles: true }),
+        );
+        const wokenThumb = await waitFor(
+          () => {
+            const canvas = doc.querySelector(
+              "#grouptab-tab-preview .gt-preview-thumb-canvas",
+            ) as HTMLCanvasElement | null;
+            return canvas && !canvas.hidden && canvas.width > 0 && canvas.height > 0
+              ? canvas
+              : null;
+          },
+          9000,
+        );
+        assert(wokenThumb, "preview unavailable for an unloaded background tab");
+        assert(
+          tabPort.getSelectedTabId(windowId) === tabA,
+          "waking a tab for preview changed the selected tab",
+        );
+        // Regression for the flicker loop: loading a reader re-renders the
+        // native tab, producing a mouseout with no related target while the
+        // pointer stays on the tab. The preview must be adopted, not
+        // hidden and re-created.
+        const currentNative = await waitFor(
+          () =>
+            doc.querySelector(
+              `.tabs-wrapper .tab[data-id="${readerTabId}"]`,
+            ) as HTMLElement | null,
+          2500,
+        );
+        assert(currentNative, "reader native tab missing after wake");
+        const rect = currentNative!.getBoundingClientRect();
+        doc.dispatchEvent(
+          new (win as any).MouseEvent("mousemove", {
+            bubbles: true,
+            clientX: Math.round(rect.left + rect.width / 2),
+            clientY: Math.round(rect.top + rect.height / 2),
+          }),
+        );
+        const cardBefore = doc.querySelector("#grouptab-tab-preview");
+        assert(cardBefore, "preview card missing before re-render test");
+        let removedCards = 0;
+        const observer = new (win as any).MutationObserver((records: any[]) => {
+          for (const record of records) {
+            for (const node of Array.from(record.removedNodes ?? [])) {
+              if ((node as Element)?.id === "grouptab-tab-preview") {
+                removedCards += 1;
+              }
+            }
+          }
+        });
+        observer.observe(doc.documentElement, { childList: true, subtree: true });
+        currentNative!.dispatchEvent(
+          new (win as any).MouseEvent("mouseout", { bubbles: true, relatedTarget: null }),
+        );
+        await delay(40);
+        // Zotero 9 / 10 may replace the tab node at slightly different times
+        // after a reader load; a real mouseover lands on whichever node is
+        // current. Dispatch on the fresh node and verify the same card survives.
+        const freshNative = await waitFor(
+          () =>
+            doc.querySelector(
+              `.tabs-wrapper .tab[data-id="${readerTabId}"]`,
+            ) as HTMLElement | null,
+          1500,
+        );
+        assert(freshNative, "reader native tab missing after re-render");
+        freshNative!.dispatchEvent(
+          new (win as any).MouseEvent("mouseover", { bubbles: true }),
+        );
+        await delay(450);
+        observer.disconnect();
+        assert(removedCards === 0, "preview flickered when the hovered tab DOM was re-rendered");
+        assert(
+          doc.querySelector("#grouptab-tab-preview") === cardBefore,
+          "preview card was replaced after a re-render mouseout",
+        );
+        assert(
+          doc.querySelector("#grouptab-tab-preview .gt-preview-thumb-canvas"),
+          "preview thumbnail lost after re-render adoption",
+        );
+        // Normal leave: hide after the grace period, but keep the woken tab
+        // loaded. Unloading it would rebuild the tab DOM and restart the loop.
+        // Dispatch the leave on the document so it is delivered even if
+        // Zotero swaps the tab node at this instant. The handler's anchor is
+        // the current hovered tab, exactly as in a real mouseout.
+        doc.documentElement.dispatchEvent(
+          new (win as any).MouseEvent("mouseout", { bubbles: true, relatedTarget: doc.body }),
+        );
+        const hiddenCard = await waitFor(
+          () => (!doc.querySelector("#grouptab-tab-preview") ? true : null),
+          2500,
+        );
+        assert(hiddenCard, "preview did not hide after the pointer left");
+        await delay(200);
+        const stillLoaded = tabPort.listTabs(windowId).find((tab) => tab.tabId === readerTabId);
+        assert(
+          stillLoaded && !String(stillLoaded.rawType ?? "").endsWith("-unloaded"),
+          `preview-woken tab was unloaded after leave (flicker loop): ${stillLoaded?.rawType}`,
+        );
+        return `readerThumb=${size} unloadedPreview=wake+adopt+stayLoaded`;
       } finally {
         if (readerTabId && tabPort.listTabs(windowId).some((tab) => tab.tabId === readerTabId)) {
           await deps.execute("tab.close", { tabId: readerTabId });
@@ -763,8 +928,10 @@ export async function runM1Smoke(deps: SmokeDeps): Promise<void> {
         (node) => node.getAttribute("data-menu-id") ?? "",
       );
       for (const expected of [
-        "groups-core.menu.focus",
-        "group-lock.menu.lock",
+          "groups-core.menu.focus",
+          "groups-core.menu.rename",
+          "group-archive.menu.archive",
+          "group-lock.menu.lock",
         "groups-core.menu.close",
         "groups-core.menu.delete",
       ]) {
@@ -834,6 +1001,55 @@ export async function runM1Smoke(deps: SmokeDeps): Promise<void> {
         "unlock after context menu click test failed",
       );
       return "menuItemExecuted=lock+unlock";
+    });
+
+    await step("ui.group_rename_prompt", async () => {
+      assert(group, "missing group");
+      const more = await waitFor(
+        () =>
+          doc.querySelector(
+            `#grouptab-panel .gt-group[data-group-id="${group!.id}"] .gt-group-more`,
+          ),
+        2000,
+      ) as HTMLElement | null;
+      assert(more, "group more button missing");
+      more!.click();
+      const menu = await waitFor(() => doc.querySelector("#grouptab-context-menu"), 1500);
+      assert(menu, "group context menu did not open");
+      const rename = menu!.querySelector(
+        '[data-menu-id="groups-core.menu.rename"]',
+      ) as HTMLElement | null;
+      assert(rename, "rename menu item missing");
+      rename!.click();
+      const input = await waitFor(
+        () => doc.querySelector(".gt-modal-input") as HTMLInputElement | null,
+        2000,
+      );
+      assert(input, "rename prompt did not open");
+      assert(input!.value === group.name, `rename prompt initial value mismatch: ${input!.value}`);
+      input!.value = "Smoke Group Renamed";
+      const confirm = doc.querySelector(
+        '.gt-modal-backdrop[data-gt-modal="text"] .gt-btn.gt-primary',
+      ) as HTMLElement | null;
+      assert(confirm, "rename prompt save button missing");
+      confirm!.click();
+      const renamed = await waitFor(
+        () =>
+          stateStore.peek().core.groups[group!.id]?.name === "Smoke Group Renamed" ? true : null,
+        2500,
+      );
+      assert(renamed, "rename prompt did not rename the group");
+      assert(!doc.querySelector(".gt-modal-input"), "rename prompt did not close");
+      assert(
+        !doc.querySelector("#grouptab-context-menu"),
+        "context menu still open after rename",
+      );
+      const restore = await deps.execute("group.rename", {
+        groupId: group.id,
+        name: "Smoke Group",
+      });
+      assert(restore.ok, "restoring smoke group name failed");
+      return "renamed+restored";
     });
 
     await step("tabs.multiselect", async () => {
@@ -2092,6 +2308,52 @@ export async function runM1Smoke(deps: SmokeDeps): Promise<void> {
         "persisted launcher position does not match the dropped position",
       );
       return `moved=${Math.round(moved.left)},${Math.round(moved.top)}`;
+    });
+
+    await step("m4.public_api", async () => {
+      const api = (Zotero.GroupTab as any)?.api;
+      assert(api && api.apiVersion === 1, "Zotero.GroupTab.api is missing");
+      const ext = api.createExtension({ id: "smoke-extension", name: "Smoke Extension" });
+      ext.registerCommand({
+        id: "smokeExtension.ping",
+        title: "Smoke ping",
+        run: () => ({ pong: true }),
+      });
+      assert(registry.has("commands", "smokeExtension.ping"), "extension command not registered");
+      const result = await ext.execute("smokeExtension.ping", {});
+      assert(result.ok && (result.value as any)?.pong === true, "extension command did not execute");
+      ext.dispose();
+      assert(!registry.has("commands", "smokeExtension.ping"), "extension command not disposed");
+      return `apiVersion=${api.apiVersion} register+execute+dispose=ok`;
+    });
+
+    await step("m4.workspace_sync", async () => {
+      const sync = services.get<any>("workspaceSync");
+      assert(sync && typeof sync.syncNow === "function", "workspaceSync service missing");
+      const folder = PathUtils.join(deps.baseDir, "smoke-sync");
+      await sync.setFolder(folder);
+      const saved = await deps.execute("workspace.save", { name: "Smoke Sync Workspace" });
+      assert(saved.ok, `workspace.save failed: ${saved.error ?? "unknown"}`);
+      const wsId = (saved.value as any).id as string;
+      const first = await deps.execute("sync.now", {});
+      assert(first.ok, `sync.now failed: ${first.error ?? "unknown"}`);
+      assert((first.value as any).pushed >= 1, "sync did not push the new workspace");
+      assert(
+        await IOUtils.exists(PathUtils.join(folder, "workspace-sync.json")),
+        "workspace-sync.json was not written",
+      );
+      const deleted = await deps.execute("workspace.delete", { id: wsId });
+      assert(deleted.ok, "workspace.delete failed");
+      const second = await deps.execute("sync.now", {});
+      assert(second.ok, `second sync.now failed: ${second.error ?? "unknown"}`);
+      assert((second.value as any).deleted >= 1, "sync did not push the local deletion");
+      await sync.setFolder("");
+      try {
+        await IOUtils.remove(folder, { recursive: true, ignoreAbsent: true });
+      } catch {
+        // Best-effort cleanup.
+      }
+      return `pushed=${(first.value as any).pushed} deleted=${(second.value as any).deleted}`;
     });
 
     await step("feature.toggle", async () => {

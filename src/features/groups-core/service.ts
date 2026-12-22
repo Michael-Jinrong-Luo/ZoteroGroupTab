@@ -505,14 +505,21 @@ export class GroupService implements GroupsService {
         ? input.color
         : (GROUP_COLORS[count % GROUP_COLORS.length] ?? "blue");
     const name = (input.name ?? "").trim() || this.l10n.t("grouptab-group-default-name", { n: count + 1 });
+    const requestedId = typeof input.id === "string" ? input.id.trim() : "";
+    if (requestedId && state.core.groups[requestedId]) {
+      throw new Error(`Group already exists: ${requestedId}`);
+    }
     const draft: Group = {
-      id: this.newId("g"),
+      id: requestedId || this.newId("g"),
       name,
       color,
       order: nextGroupOrder(state.core),
       collapsed: false,
       locked: false,
-      createdAt: now,
+      createdAt:
+        typeof input.createdAt === "number" && Number.isFinite(input.createdAt)
+          ? input.createdAt
+          : now,
       updatedAt: now,
     };
     if (input.icon) {

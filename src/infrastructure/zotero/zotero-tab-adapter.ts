@@ -23,6 +23,8 @@ export class ZoteroTabAdapter implements TabPort {
   private readonly windowsById = new Map<WindowId, Window>();
   private readonly listeners = new Set<(event: TabChangeEvent) => void>();
   private readonly visibilityStyles = new Map<WindowId, HTMLElement>();
+  /** Tabs currently being woken for a hover preview (windowId + tabId keys). */
+  private readonly previewLoading = new Set<string>();
   private windowCounter = 0;
   private observerId: string | undefined;
   private disposed = false;
@@ -243,6 +245,59 @@ export class ZoteroTabAdapter implements TabPort {
   onTabsChanged(listener: (event: TabChangeEvent) => void): Disposable {
     this.listeners.add(listener);
     return toDisposable(() => this.listeners.delete(listener));
+  }
+
+  /**
+   * Zotero 10 unloads less-recently-used reader tabs ("reader-unloaded") and
+   * their tab-content has no iframe until the tab is selected. A hover preview
+   * can call Zotero_Tabs' own load hook for the existing tab id: this creates
+   * the reader/note in the background without changing the selected tab.
+   * The tab stays loaded afterwards: unloading it would rebuild the native tab
+   * DOM under the pointer and make the hover preview flicker in a loop. Zotero's
+   * own least-recently-used unload pass manages memory from there.
+   */
+  async prepareTabPreview(windowId: WindowId, tabId: TabId): Promise<boolean> {
+    const win = this.windowsById.get(windowId) as any;
+    const api = win?.Zotero_Tabs;
+    if (!win || !api) {
+      return false;
+    }
+    const tabs: any[] = Array.isArray(api._tabs) ? api._tabs : [];
+    const tab = tabs.find((item) => item?.id === tabId);
+    if (!tab) {
+      return false;
+    }
+    const rawType = String(tab.type ?? "");
+    if (!rawType.endsWith("-unloaded")) {
+      return true;
+    }
+    if (typeof api._getHook !== "function" || typeof api.markAsLoaded !== "function") {
+      return false;
+    }
+    const key = `${windowId}\u0000${tabId}`;
+    if (this.previewLoading.has(key)) {
+      return false;
+    }
+    const baseType = rawType.slice(0, -"-unloaded".length);
+    const tabIndex = tabs.indexOf(tab);
+    const previousType = rawType;
+    this.previewLoading.add(key);
+    try {
+      tab.type = `${baseType}-loading`;
+      const hook = api._getHook(baseType, "load");
+      await hook(tab, tabIndex, {});
+      api.markAsLoaded(tabId);
+      return true;
+    } catch {
+      try {
+        tab.type = previousType;
+      } catch {
+        // Ignore.
+      }
+      return false;
+    } finally {
+      this.previewLoading.delete(key);
+    }
   }
 
   hideTabs(windowId: WindowId, hiddenTabIds: TabId[], placeholderTabIds: TabId[] = []): boolean {

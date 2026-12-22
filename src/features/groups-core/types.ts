@@ -12,6 +12,10 @@ import type {
 import type { WindowRef } from "../../core/ports";
 
 export interface CreateGroupInput {
+  /** Restore path (group archive): keep the original group id when free. */
+  id?: GroupId;
+  /** Restore path (group archive): keep the original creation timestamp. */
+  createdAt?: number;
   name?: string;
   color?: GroupColorToken;
   icon?: string;

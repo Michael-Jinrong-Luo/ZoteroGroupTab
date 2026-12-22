@@ -24,6 +24,7 @@ import { ServiceContainer } from "../kernel/services";
 import { StateStore } from "../kernel/state-store";
 import { WindowUiHost } from "../ui/host";
 import { runM1Smoke } from "./smoke";
+import { GroupTabPublicApiImpl, type GroupTabPublicApi } from "../api/public-api";
 
 export interface StartupOptions {
   id: string;
@@ -57,6 +58,7 @@ export class GroupTabApp {
   private preferencesBridge: PreferencesBridge | undefined;
   private l10n: L10nService | undefined;
   private commandBus: CommandBus | undefined;
+  private publicApi: GroupTabPublicApi | undefined;
   private featureManager: FeatureManager | undefined;
   private appInfo: AppInfo | undefined;
   private iconUrl = "";
@@ -176,6 +178,13 @@ export class GroupTabApp {
         capabilities,
       });
       this.services.provide("kernel", "commandBus", this.commandBus);
+      this.publicApi = new GroupTabPublicApiImpl({
+        registry: this.registry,
+        events: this.events,
+        services: this.services,
+        commandBus: this.commandBus,
+      });
+      this.services.provide("kernel", "publicApi", this.publicApi);
 
       const uiService: UiContext = {
         toast: (message, toastLevel) => this.toastAll(message, toastLevel),
@@ -557,6 +566,11 @@ export class GroupTabApp {
 
   getPreferencesBridge(): PreferencesBridge | undefined {
     return this.preferencesBridge;
+  }
+
+  /** Stable extension surface exposed as `Zotero.GroupTab.api`. */
+  getPublicApi(): GroupTabPublicApi | undefined {
+    return this.publicApi;
   }
 
   private openHubAll(tabId?: string): void {

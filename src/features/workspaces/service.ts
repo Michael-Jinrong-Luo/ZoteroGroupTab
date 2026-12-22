@@ -361,6 +361,37 @@ export class WorkspaceService {
     return removed;
   }
 
+  /**
+   * Workspace-sync adapter window: insert or replace a workspace while keeping
+   * its id (used by the directory sync merge and conflict resolution).
+   */
+  async putSynced(workspace: Workspace): Promise<void> {
+    await this.storage.update((draft) => {
+      const index = draft.items.findIndex((item) => item.id === workspace.id);
+      if (index === -1) {
+        draft.items.push(clone(workspace));
+      } else {
+        draft.items[index] = clone(workspace);
+      }
+    });
+    await this.events.emit("workspace:synced", { workspaceId: workspace.id });
+  }
+
+  /** Workspace-sync adapter window: delete a workspace without user-facing undo. */
+  async removeSynced(id: string): Promise<void> {
+    let removed = false;
+    await this.storage.update((draft) => {
+      const index = draft.items.findIndex((item) => item.id === id);
+      if (index !== -1) {
+        draft.items.splice(index, 1);
+        removed = true;
+      }
+    });
+    if (removed) {
+      await this.events.emit("workspace:removed", { workspaceId: id, fromSync: true });
+    }
+  }
+
   async open(
     id: string,
     windowId: WindowId,

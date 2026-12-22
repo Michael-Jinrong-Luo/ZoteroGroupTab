@@ -1531,6 +1531,125 @@ export const UI_CSS = `
   margin-bottom: 12px;
   white-space: pre-wrap;
 }
+.gt-modal-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  margin-bottom: 12px;
+  padding: 0 10px;
+  border: 1px solid var(--gt-border);
+  border-radius: 7px;
+  background: var(--gt-bg);
+  color: var(--gt-fg);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+.gt-modal-input:focus {
+  border-color: var(--gt-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--gt-accent) 22%, transparent);
+}
+.gt-archive-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 4px;
+  border-top: 1px solid var(--gt-border-soft);
+}
+.gt-archive-dot {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.gt-archive-info {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.gt-archive-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.gt-archive-meta,
+.gt-archive-preview,
+.gt-archive-hint {
+  color: var(--gt-muted);
+  font-size: 11px;
+}
+.gt-archive-preview {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gt-archive-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.gt-archive-hint {
+  margin-top: 10px;
+  white-space: pre-wrap;
+}
+.gt-sync-folder {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.gt-sync-folder-label {
+  flex: 0 0 auto;
+  font-weight: 600;
+}
+.gt-sync-folder-path {
+  min-width: 0;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  color: var(--gt-muted);
+}
+.gt-sync-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 4px 0 8px;
+  color: var(--gt-muted);
+  font-size: 11px;
+}
+.gt-sync-actions {
+  margin: 4px 0 8px;
+}
+.gt-sync-hint {
+  margin-bottom: 10px;
+  color: var(--gt-muted);
+  font-size: 11px;
+  white-space: pre-wrap;
+}
+.gt-sync-conflicts-title {
+  margin-top: 8px;
+  font-weight: 600;
+}
+.gt-sync-conflict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+  border-top: 1px solid var(--gt-border-soft);
+}
+.gt-sync-conflict-info {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.gt-sync-conflict-name {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.gt-sync-conflict-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 .gt-modal-remember {
   display: flex;
   align-items: center;

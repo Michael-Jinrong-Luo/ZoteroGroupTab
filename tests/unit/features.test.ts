@@ -12,6 +12,7 @@ import { PaletteRegistry } from "../../src/core/palette";
 import { SelectionStore } from "../../src/core/selection";
 import { FEATURE_MODULES } from "../../src/features/index";
 import type { CollapseService } from "../../src/features/group-collapse/service";
+import type { GroupArchiveService } from "../../src/features/group-archive/service";
 import type { GroupsService } from "../../src/features/groups-core/types";
 import { ZoteroNativeMenuAdapter } from "../../src/infrastructure/zotero/zotero-menu-adapter";
 import type { Group } from "../../src/core/domain/types";
@@ -322,6 +323,58 @@ describe("M1 features on a fake Zotero window", () => {
     expect(created.ok).toBe(true);
     const group = created.value as Group;
     expect((await app.exec("group.delete", { groupId: group.id })).ok).toBe(true);
+  });
+});
+
+describe("Group archive", () => {
+  it("archives a group, restores its members with the same id, then deletes permanently", async () => {
+    const app = await createApp();
+    const group = (await app.exec("group.create", {})).value as Group;
+    await app.exec("group.bindTab", { tabId: "t2", groupId: group.id });
+    const archive = app.services.get<GroupArchiveService>("groupArchive");
+
+    const archived = await app.exec("group.archive", { groupId: group.id });
+    expect(archived.ok).toBe(true);
+    expect(archive.list()).toHaveLength(1);
+    const record = archive.list()[0]!;
+    expect(record.group.id).toBe(group.id);
+    expect(record.members).toHaveLength(2);
+    expect(
+      app.groups().getWindowSnapshot("w1").groups.find((view) => view.group.id === group.id),
+    ).toBeUndefined();
+    expect(app.tabPort.tabsOf("w1").map((tab) => tab.id)).toEqual(["zotero-pane", "t3"]);
+
+    const restored = await app.exec("group.unarchive", { archiveId: record.id });
+    expect(restored.ok).toBe(true);
+    const view = app
+      .groups()
+      .getWindowSnapshot("w1")
+      .groups.find((item) => item.group.id === group.id);
+    expect(view?.group.name).toBe(group.name);
+    expect(view?.members.map((member) => member.descriptor.itemID).sort()).toEqual([100, 200]);
+    expect(archive.list()).toHaveLength(0);
+
+    const archivedAgain = await app.exec("group.archive", { groupId: group.id });
+    expect(archivedAgain.ok).toBe(true);
+    const recordAgain = archive.list()[0]!;
+    const deleted = await app.exec("group.archiveDelete", { archiveId: recordAgain.id });
+    expect(deleted.ok).toBe(true);
+    expect(archive.list()).toHaveLength(0);
+    expect(app.tabPort.tabsOf("w1").map((tab) => tab.id)).toEqual(["zotero-pane", "t3"]);
+  });
+
+  it("blocks archiving a locked group until it is unlocked", async () => {
+    const app = await createApp();
+    const group = (await app.exec("group.create", {})).value as Group;
+    await app.exec("group.lock", { groupId: group.id });
+    const blocked = await app.exec("group.archive", { groupId: group.id });
+    expect(blocked.ok).toBe(false);
+    expect(app.groups().getGroup(group.id)).toBeDefined();
+
+    await app.exec("group.unlock", { groupId: group.id });
+    const archived = await app.exec("group.archive", { groupId: group.id });
+    expect(archived.ok).toBe(true);
+    expect(app.services.get<GroupArchiveService>("groupArchive").list()).toHaveLength(1);
   });
 });
 

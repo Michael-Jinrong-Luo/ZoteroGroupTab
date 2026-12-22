@@ -12,8 +12,8 @@
 - Zotero 10 的插件相关变化：插件操作可接入撤销栈（`saveTx({ undoAction })` / `Zotero.UndoHistory.stageAction()`）；FTL 合并注册并按语言回退；`prefs.js` 默认值禁用脚本缓存；`Zotero.DB` 启用 WAL；集合多选后单数 getter 改为复数 getter；本地 API 支持写请求。
 - 原生标签能力（`chrome/content/zotero/tabs.js`）：`Zotero_Tabs.add / close / select / move / getTabInfo / getState / restoreState / setTabData` 在 Zotero 9.0.3、10.0.8、10.0.11 实测均可用；`setPinned / unpin / addLibraryTab / getTabIDsByItemID / moveToWindow / isLibraryTab` 在这三个版本均不存在；`Zotero_Tabs.windowID` 也不存在。标签以普通对象存于 `_tabs`；`getState()` 会把 `tab.data` 一并写入会话，因此可承载插件自定义字段；标签栏由 React `<TabBar>` 渲染到 `#tab-bar-container`，每个标签节点带稳定的 `data-id` 属性；`add / close / select / load` 会通过 `Zotero.Notifier` 的 `tab` 类型广播，但 `move` 不广播。M0 实机结果见本地 `docs/spike-report.md`。
 - Zotero 9 没有重大开发者侧变化；Zotero 9 与 10 同为 Firefox 140 ESR，因此**首批同时支持 9.0 与 10.0.x 的边际成本低**。
-- Zotero 7 的差异（后期放宽时由兼容层处理）：基于 Firefox 115；没有 `Zotero.MenuManager`（原生右键菜单需手动注入 / 移除）；插件 FTL 注册是旧机制（非 10 的合并注册）；没有 Zotero 10 的撤销栈 API；标签能力（固定、移动、卸载、`tab.data` 行为）需逐项探测，不能假定与 9/10 一致。
-- 结论：**首批目标基线为 Zotero 9.0 + 10.0.x**；Zotero 7 作为 M4 之后的兼容目标，所有对 `_tabs`、React 渲染 DOM、`Zotero_Tabs` 非公开细节及版本差异的依赖都必须关进适配器。
+- Zotero 7 的差异（历史记录；2026-12-22 已决定不支持，见 ADR-013）：基于 Firefox 115；没有 `Zotero.MenuManager`（原生右键菜单需手动注入 / 移除）；插件 FTL 注册是旧机制（非 10 的合并注册）；没有 Zotero 10 的撤销栈 API；标签能力（固定、移动、卸载、`tab.data` 行为）需逐项探测，不能假定与 9/10 一致。
+- 结论：**目标基线为 Zotero 9.0 + 10.0.x**；Zotero 7 已不在支持范围（ADR-013），所有对 `_tabs`、React 渲染 DOM、`Zotero_Tabs` 非公开细节及版本差异的依赖都必须关进适配器。
 
 调研来源：
 - <https://www.zotero.org/support/dev/zotero_7_for_developers>
@@ -358,7 +358,7 @@ interface TabPort {
 - `move` 不触发 Notifier：适配器用 `MutationObserver` 观察标签栏顺序（rAF 合并）或包装 `move` 调用后主动补发 `tab:moved` 内部事件，二者都放在适配器内部。
 - `unload` 属于原生内部行为（`Zotero_Tabs.unload`），仅在能力探测通过且用户显式触发「挂起分组」时调用；失败则降级为普通关闭 + 工作区保留。
 - 不直接调用 `Zotero.Reader` / `Zotero.Notes` 打开标签，统一由 `WorkspaceService` 通过 `ItemPort.openTab()` 调用，便于将来替换打开策略。
-- **版本适配表**：`zotero-9.ts` / `zotero-10.ts` 只提供能力差异（如菜单、FTL、撤销栈、标签行为）；后续 `zotero-7.ts` 增加旧菜单注入、旧 FTL 注册与标签能力降级。业务层只读 `capabilities`，不判断版本号。
+- **版本适配表**：`zotero-9.ts` / `zotero-10.ts` 只提供能力差异（如菜单、FTL、撤销栈、标签行为）；Zotero 7 不再支持（ADR-013），不安排 `zotero-7.ts`。业务层只读 `capabilities`，不判断版本号。
 - `hideTabs` 能力表示能否通过插件样式安全隐藏指定原生标签（折叠用）；实测 Zotero 9.0.3 / 10.0.8 / 10.0.11 均可通过 `.tabs-wrapper .tab[data-id="<tabId>"] { display: none !important; }` 隐藏，且 React 重渲染后仍生效。探测失败或 `group-collapse` 模块被关闭时，该能力保持 `false`，不影响其他功能。
 
 ### 9.2 UIAnchorAdapter（标签栏挂载）
@@ -431,9 +431,9 @@ logger.info('tab.bound', { opId, windowId, tabId, groupId, ms });
 
 - **单元测试**：领域不变量、绑定服务、协调器匹配算法、迁移、事件总线（拦截器取消 / 超时 / 异常隔离）、命令总线。全部用内存适配器，不依赖 Zotero。
 - **契约测试**：为 `TabPort` / `StatePort` 写可复用契约套件，分别跑内存实现与 mock Zotero 实现；Zotero 升级时先跑契约测试定位破坏点。
-- **手工冒烟清单**（每个发布候选）：全新安装、覆盖升级、禁用 / 启用、卸载、重启恢复、多窗口、固定标签、`group-collapse` 四种模式（native / panel / auto / off）、整组关闭 + 撤销、200 标签性能、深浅主题、中英文、只读数据目录、损坏状态文件、旧版本状态迁移。**9.x 与 10.x 各跑一遍**；Zotero 7 兼容层上线后追加 7.x 清单。
+- **手工冒烟清单**（每个发布候选）：全新安装、覆盖升级、禁用 / 启用、卸载、重启恢复、多窗口、固定标签、`group-collapse` 四种模式（native / panel / auto / off）、整组关闭 + 撤销、200 标签性能、深浅主题、中英文、只读数据目录、损坏状态文件、旧版本状态迁移。**9.x 与 10.x 各跑一遍**；Zotero 7 不在支持范围（ADR-013）。
 - **构建**：`npm run build` → esbuild + 复制 `addon/` → `dist/`；`npm run pack` → 生成 `grouptab-<version>.xpi`；`npm run check` → typecheck + lint + test。
-- **版本**：插件 SemVer；`schemaVersion` 独立递增。首批 `manifest.json` 设 `strict_min_version: "9.0"`、`strict_max_version: "10.0.*"`；Zotero 7 兼容层实测通过后再放宽 `strict_min_version`，不提前写未验证的兼容声明。
+- **版本**：插件 SemVer；`schemaVersion` 独立递增。首批 `manifest.json` 设 `strict_min_version: "9.0"`、`strict_max_version: "10.0.*"`；只支持 Zotero 9.x / 10.x，不放宽到 7。
 - **发布渠道**：先自用 + **GitHub Releases** 分发 `.xpi`；稳定后再上架插件市场（渠道与审核要求届时调研）。`updates.json` 在 GitHub 发布渠道确定后启用（候选托管：GitHub Pages 或仓库 raw 地址），更新前先在 Zotero 9/10 实机验证。
 - **仓库文档**：`README.md` 英文在前，顶部显著链接 `README.zh-CN.md` 与中文 `docs/`；`README.zh-CN.md` 保留完整中文说明并链接回英文版。仓库许可证为 **GPL-3.0**，根目录 `LICENSE` 为完整许可证文本。
 
@@ -444,7 +444,7 @@ logger.info('tab.bound', { opId, windowId, tabId, groupId, ms });
 | Zotero 原生标签栏 DOM / React 结构变化 | 覆盖层错位或消失 | 选择器集中 + 能力探测 + 独立分组栏降级；每次 Zotero 大版本跑冒烟与契约测试 |
 | `_tabs` 等私有 API 变动 | 无法枚举标签 / 排序 | 只在一个文件使用；提供「仅 Notifier 镜像」退化实现；启动时日志记录能力探测结果 |
 | 折叠需要隐藏原生标签 | 原生视觉折叠不稳定 | 折叠做成可选模块 `group-collapse`：`native` 用插件样式隐藏成员标签，失败按模式降级为 `panel` 或提示；用户可整体关闭，不阻塞标签使用 |
-| Zotero 7 兼容层滞后 | 放宽版本时返工 | 业务层只读能力探测，不判断版本号；7 的旧菜单注入、旧 FTL 注册、标签能力差异集中在 `zotero-7.ts`，M4 后单独实测 |
+| Zotero 7 兼容层（已取消，ADR-013） | 不再投入 | 只支持 9.x / 10.x；能力探测仅用于 9/10 小版本差异与可选功能降级 |
 | 标签跨窗口 / 重启后身份丢失 | 分组归属错乱 | `tab.data` 提示 + 描述指纹 + 孤儿标记三层层；永不自动删除无法匹配的用户数据 |
 | 状态文件损坏 / 迁移失败 | 用户丢失分组 | 原子写 + `.bak` + 迁移前快照 + 只读安全模式 + 诊断包 |
 | 同步需求被低估 | 后期改造成本高 | 从 M1 起 `StatePort` 就按「可替换后端 + revision」设计，工作区导入导出先行；同步单独立项 |

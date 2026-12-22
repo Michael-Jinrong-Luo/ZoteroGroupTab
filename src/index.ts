@@ -37,6 +37,14 @@ const groupTab = {
   get preferences() {
     return app?.getPreferencesBridge();
   },
+
+  /**
+   * Stable third-party extension API. See docs/m4-public-api.md and
+   * examples/ai-organizer for a plugin that only uses this surface.
+   */
+  get api() {
+    return app?.getPublicApi();
+  },
 };
 
 (Zotero as any).GroupTab = groupTab;

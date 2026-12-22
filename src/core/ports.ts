@@ -126,6 +126,14 @@ export interface TabPort {
    */
   hideTabs(windowId: WindowId, hiddenTabIds: TabId[], placeholderTabIds?: TabId[]): boolean;
   clearHiddenTabs(windowId: WindowId): void;
+  /**
+   * Zotero 10 may unload reader/note tabs to save memory ("reader-unloaded" /
+   * "note-unloaded") and recreate their content only when selected. The hover
+   * preview calls this to load such a tab in the background (without selecting
+   * it) and returns whether its content is now available. Optional so simpler
+   * test doubles and older hosts keep working.
+   */
+  prepareTabPreview?(windowId: WindowId, tabId: TabId): Promise<boolean>;
 }
 
 export interface StateLoadResult {

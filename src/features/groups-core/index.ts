@@ -6,6 +6,8 @@ import type {
   MenuContribution,
 } from "../../kernel/contracts";
 import { CommandCancelledError } from "../../kernel/errors";
+import type { TabPort } from "../../core/ports";
+import { openTextModal } from "../../ui/modal";
 import { GroupService } from "./service";
 import type { GroupsService } from "./types";
 
@@ -43,6 +45,32 @@ const commands: CommandContribution[] = [
   }),
   command("group.rename", "grouptab-group-rename", async (args) => {
     return requireService().updateGroup(args.groupId, { name: args.name });
+  }),
+  command("group.renamePrompt", "grouptab-group-rename", async (args, ctx) => {
+    const svc = requireService();
+    const group = svc.getGroup(args.groupId);
+    if (!group) {
+      return false;
+    }
+    const windowId = args?.windowId ?? ctx.windowId;
+    const win = windowId
+      ? ctx.services.get<TabPort>("tabPort").getWindow(windowId)
+      : undefined;
+    if (!win) {
+      return false;
+    }
+    const name = await openTextModal(win, {
+      title: ctx.l10n.t("grouptab-group-rename"),
+      message: ctx.l10n.t("grouptab-rename-message"),
+      initialValue: group.name,
+      placeholder: ctx.l10n.t("grouptab-rename-placeholder"),
+      confirmLabel: ctx.l10n.t("grouptab-action-save"),
+      cancelLabel: ctx.l10n.t("grouptab-action-cancel"),
+    });
+    if (name === null || !name || name === group.name) {
+      return false;
+    }
+    return svc.updateGroup(group.id, { name });
   }),
   command("group.setColor", "grouptab-group-color", async (args) => {
     return requireService().updateGroup(args.groupId, { color: args.color as GroupColorToken });
@@ -145,6 +173,13 @@ const menus: MenuContribution[] = [
     label: "grouptab-group-focus",
     commandId: "group.focus",
     priority: 90,
+  },
+  {
+    id: "groups-core.menu.rename",
+    surface: "group",
+    label: "grouptab-group-rename",
+    commandId: "group.renamePrompt",
+    priority: 85,
   },
   {
     id: "groups-core.menu.moveUp",

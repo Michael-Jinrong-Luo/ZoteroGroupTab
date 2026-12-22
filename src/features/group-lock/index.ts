@@ -167,6 +167,11 @@ export const groupLockFeature: FeatureModule = {
       ),
     );
     ctx.disposables.add(
+      ctx.events.before<any>("group:beforeArchive", (payload) =>
+        block("archive", {}, payload?.groupId),
+      ),
+    );
+    ctx.disposables.add(
       ctx.events.before<any>("tab:beforeUnbind", (payload) =>
         block("unbind", { reason: payload?.reason ?? null }, payload?.groupId),
       ),
