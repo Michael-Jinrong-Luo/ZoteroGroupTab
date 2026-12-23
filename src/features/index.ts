@@ -21,6 +21,7 @@ import { rulesFeature } from "./rules";
 import { tabMenuFeature } from "./tab-menu";
 import { workspacesFeature } from "./workspaces";
 import { workspaceSyncFeature } from "./workspace-sync";
+import { helpOnboardingFeature } from "./help-onboarding";
 
 /**
  * Feature modules in registration order. Dependencies are resolved
@@ -42,6 +43,7 @@ export const FEATURE_MODULES: FeatureModule[] = [
   recoveryCenterFeature,
   workspacesFeature,
   workspaceSyncFeature,
+  helpOnboardingFeature,
   readingQueueFeature,
   rulesFeature,
   organizeWizardFeature,

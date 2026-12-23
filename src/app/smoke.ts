@@ -90,7 +90,7 @@ export async function runM1Smoke(deps: SmokeDeps): Promise<void> {
       platformVersion: String(Services.appinfo?.platformVersion ?? "unknown"),
       locale: String(Zotero.locale ?? "unknown"),
       windowId,
-      pluginVersion: String(Zotero.GroupTab ? "0.2.1" : "unknown"),
+      pluginVersion: String(Zotero.GroupTab ? "0.3.2" : "unknown"),
     },
     steps,
     passed: false,
@@ -429,6 +429,8 @@ export async function runM1Smoke(deps: SmokeDeps): Promise<void> {
         "duplicate-tabs",
         "focus-mode",
         "group-archive",
+        "workspace-sync",
+        "help-onboarding",
       ]) {
         assert(navTabs.some((tab) => tab.startsWith(id)), `hub tab missing: ${id}`);
       }
@@ -439,6 +441,14 @@ export async function runM1Smoke(deps: SmokeDeps): Promise<void> {
       archiveTab!.click();
       await delay(100);
       assert(hub!.querySelector(".gt-archive"), "archive panel missing after switching hub tab");
+      assert(hub!.querySelector(".gt-archive-search"), "archive search missing");
+      const guideTab = hub!.querySelector(
+        '.gt-hub-tab[data-hub-tab^="help-onboarding"]',
+      ) as HTMLElement | null;
+      assert(guideTab, "guide hub tab missing");
+      guideTab!.click();
+      await delay(100);
+      assert(hub!.querySelector(".gt-guide"), "guide panel missing after switching hub tab");
       const readingTab = hub!.querySelector(
         '.gt-hub-tab[data-hub-tab^="reading-queue"]',
       ) as HTMLElement | null;
@@ -603,8 +613,8 @@ export async function runM1Smoke(deps: SmokeDeps): Promise<void> {
       );
       assert(thumb, "live thumbnail not captured for loaded tab");
       const thumbSize = `${thumb!.width}x${thumb!.height}`;
-      doc.documentElement.dispatchEvent(
-        new (win as any).MouseEvent("mouseout", { bubbles: true, relatedTarget: doc.body }),
+      (doc.getElementById("tab-bar-container") ?? doc.documentElement).dispatchEvent(
+        new (win as any).MouseEvent("mouseout", { bubbles: true, relatedTarget: doc.getElementById("zotero-pane") ?? doc.documentElement }),
       );
       const hidden = await waitFor(() => (!doc.querySelector("#grouptab-tab-preview") ? true : null), 2500);
       assert(hidden, "preview card did not hide");
@@ -631,8 +641,8 @@ export async function runM1Smoke(deps: SmokeDeps): Promise<void> {
         nativeTitle!.getAttribute("title") === null,
         "native tab title attribute was not suppressed (duplicate tooltip)",
       );
-      doc.documentElement.dispatchEvent(
-        new (win as any).MouseEvent("mouseout", { bubbles: true, relatedTarget: doc.body }),
+      (doc.getElementById("tab-bar-container") ?? doc.documentElement).dispatchEvent(
+        new (win as any).MouseEvent("mouseout", { bubbles: true, relatedTarget: doc.getElementById("zotero-pane") ?? doc.documentElement }),
       );
       await waitFor(() => (!doc.querySelector("#grouptab-tab-preview") ? true : null), 2500);
       assert(
@@ -727,8 +737,8 @@ export async function runM1Smoke(deps: SmokeDeps): Promise<void> {
         );
         assert(thumb, "live thumbnail not captured for reader tab");
         const size = `${thumb!.width}x${thumb!.height}`;
-        doc.documentElement.dispatchEvent(
-          new (win as any).MouseEvent("mouseout", { bubbles: true, relatedTarget: doc.body }),
+        (doc.getElementById("tab-bar-container") ?? doc.documentElement).dispatchEvent(
+          new (win as any).MouseEvent("mouseout", { bubbles: true, relatedTarget: doc.getElementById("zotero-pane") ?? doc.documentElement }),
         );
         const firstReaderHidden = await waitFor(
           () => (!doc.querySelector("#grouptab-tab-preview") ? true : null),
@@ -756,8 +766,8 @@ export async function runM1Smoke(deps: SmokeDeps): Promise<void> {
           5000,
         );
         assert(backgroundThumb, "preview unavailable for a background tab");
-        doc.documentElement.dispatchEvent(
-          new (win as any).MouseEvent("mouseout", { bubbles: true, relatedTarget: doc.body }),
+        (doc.getElementById("tab-bar-container") ?? doc.documentElement).dispatchEvent(
+          new (win as any).MouseEvent("mouseout", { bubbles: true, relatedTarget: doc.getElementById("zotero-pane") ?? doc.documentElement }),
         );
         const backgroundHidden = await waitFor(
           () => (!doc.querySelector("#grouptab-tab-preview") ? true : null),
@@ -873,8 +883,8 @@ export async function runM1Smoke(deps: SmokeDeps): Promise<void> {
         // Dispatch the leave on the document so it is delivered even if
         // Zotero swaps the tab node at this instant. The handler's anchor is
         // the current hovered tab, exactly as in a real mouseout.
-        doc.documentElement.dispatchEvent(
-          new (win as any).MouseEvent("mouseout", { bubbles: true, relatedTarget: doc.body }),
+        (doc.getElementById("tab-bar-container") ?? doc.documentElement).dispatchEvent(
+          new (win as any).MouseEvent("mouseout", { bubbles: true, relatedTarget: doc.getElementById("zotero-pane") ?? doc.documentElement }),
         );
         const hiddenCard = await waitFor(
           () => (!doc.querySelector("#grouptab-tab-preview") ? true : null),
@@ -2354,6 +2364,53 @@ export async function runM1Smoke(deps: SmokeDeps): Promise<void> {
         // Best-effort cleanup.
       }
       return `pushed=${(first.value as any).pushed} deleted=${(second.value as any).deleted}`;
+    });
+
+    await step("collapse.solo_space_click", async () => {
+      assert(group && tabB, "missing main group or tabB");
+      const tempResult = await deps.execute("group.create", {
+        name: "Solo Smoke",
+        bindActive: false,
+      });
+      assert(tempResult.ok, "solo temp group create failed");
+      const temp = tempResult.value as any;
+      assert((await deps.execute("group.bindTab", { tabId: tabB, groupId: temp.id })).ok, "solo bind failed");
+      assert(
+        (await deps.execute("group.toggleCollapse", { groupId: temp.id, collapsed: true })).ok,
+        "solo temp collapse failed",
+      );
+      if (groups.getGroup(group.id)?.collapsed) {
+        await deps.execute("group.toggleCollapse", { groupId: group.id, collapsed: false });
+      }
+      await delay(300);
+      doc.dispatchEvent(
+        new (win as any).KeyboardEvent("keydown", { key: " ", code: "Space", bubbles: true }),
+      );
+      const chip = await waitFor(
+        () =>
+          doc.querySelector(
+            `#grouptab-root .gt-chip[data-group-id="${temp.id}"]`,
+          ) as HTMLElement | null,
+        2500,
+      );
+      assert(chip, "solo temp group chip missing");
+      chip!.click();
+      const soloDone = await waitFor(() => {
+        const target = groups.getGroup(temp.id);
+        const main = groups.getGroup(group!.id);
+        return target && !target.collapsed && main?.collapsed ? true : null;
+      }, 3000);
+      doc.dispatchEvent(
+        new (win as any).KeyboardEvent("keyup", { key: " ", code: "Space", bubbles: true }),
+      );
+      assert(soloDone, "Space + click did not expand only the target group");
+
+      // Cleanup: return tabB to the main group, re-expand it and delete the temp group.
+      await deps.execute("group.unbindTab", { tabId: tabB, reason: "solo-smoke" });
+      await deps.execute("group.bindTab", { tabId: tabB, groupId: group.id });
+      await deps.execute("group.toggleCollapse", { groupId: group.id, collapsed: false });
+      await deps.execute("group.delete", { groupId: temp.id });
+      return "space+click=only-target-expanded";
     });
 
     await step("feature.toggle", async () => {

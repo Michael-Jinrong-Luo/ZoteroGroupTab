@@ -176,6 +176,24 @@ describe("M1 features on a fake Zotero window", () => {
     expect(app.collapse().isNativeCollapsed(group.id)).toBe(false);
   });
 
+  it("solo-expands one group and collapses the other expanded groups", async () => {
+    const app = await createApp();
+    const first = (await app.exec("group.create", { name: "First", bindActive: false })).value as Group;
+    const second = (await app.exec("group.create", { name: "Second", bindActive: false })).value as Group;
+    await app.exec("group.bindTab", { tabId: "t2", groupId: first.id });
+    await app.exec("group.bindTab", { tabId: "t3", groupId: second.id });
+    expect(app.groups().getGroup(first.id)?.collapsed).toBe(false);
+    expect(app.groups().getGroup(second.id)?.collapsed).toBe(false);
+    await app.exec("group.toggleCollapse", { groupId: second.id, collapsed: true });
+    expect(app.groups().getGroup(second.id)?.collapsed).toBe(true);
+
+    const solo = await app.exec("group.expandSolo", { groupId: second.id });
+    expect(solo.ok).toBe(true);
+    expect((solo.value as any).collapsed).toBe(1);
+    expect(app.groups().getGroup(first.id)?.collapsed).toBe(true);
+    expect(app.groups().getGroup(second.id)?.collapsed).toBe(false);
+  });
+
   it("closes a group and restores tabs and bindings through undo", async () => {
     const app = await createApp();
     const group = (await app.exec("group.create", {})).value as Group;
@@ -339,6 +357,12 @@ describe("Group archive", () => {
     const record = archive.list()[0]!;
     expect(record.group.id).toBe(group.id);
     expect(record.members).toHaveLength(2);
+    const noted = await app.exec("group.archiveNote", {
+      archiveId: record.id,
+      note: "Finished; summary extracted.",
+    });
+    expect(noted.ok).toBe(true);
+    expect(archive.list()[0]?.note).toBe("Finished; summary extracted.");
     expect(
       app.groups().getWindowSnapshot("w1").groups.find((view) => view.group.id === group.id),
     ).toBeUndefined();

@@ -95,6 +95,7 @@ describe("plugin FTL files stay in sync with messages.ts", () => {
       "grouptab-tab-preview",
       // Export file kind markers, not message ids.
       "grouptab-workspace",
+      "grouptab-shared-workspace",
       "grouptab-rules",
     ]);
     const missing: string[] = [];

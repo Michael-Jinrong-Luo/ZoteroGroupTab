@@ -23,3 +23,7 @@ Thumbs.db
 DEVLOG.md
 .workbuddy-ai/
 .npmrc
+
+# Local worktrees / assistant checkouts (never part of the public repo)
+copilot-worktrees/
+ZoteroGroupTab/

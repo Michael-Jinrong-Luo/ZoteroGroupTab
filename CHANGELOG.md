@@ -1,197 +1,244 @@
 # Changelog
 
-本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 与语义化版本。
+This project adheres to [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) and Semantic Versioning.
+
+## [0.3.2] - 2026-12-23
+
+### Fixed
+
+- **Native tab-strip scroll arrows disappeared in a maximized window when every group was expanded.** Zotero shows its scroll arrows from `.tab-bar-inner-container.scrollable`, which it recalculates only on React tab updates and throttled window `resize` events. Group Tab adds leading margins for group chips after Zotero's initial check, so when the tabs fit before those margins (typical at maximum window width) the strip became scrollable without Zotero knowing — both arrows stayed hidden until the user resized the window.
+  - `GroupLayer` now compares the real `scrollWidth !== clientWidth` with Zotero's `.scrollable` class. On mismatch it dispatches a synthetic window `resize` so Zotero's own (throttled) handler updates the arrows and overflow state, with a 500ms bounded re-check (max 3 attempts). This works in both directions: expanding all groups shows the arrows; collapsing groups hides them again when everything fits. The sync is cleared on dispose.
+
+### Tests
+
+- 70 unit tests passing (13 files); 41-step smoke tests pass on Zotero 10.0.11 and 9.0.3.
+- Reproduced in an isolated copy of the user's real profile/data at 100% UI scale (1920 CSS-px maximized window, sidebar closed, 9 groups, 8 expanded, 15 tabs): pre-fix all groups expanded → scroll arrows absent; after 0.3.2 → arrows present; collapsing all hides them; expanding all shows them again; Scroll forwards reaches later groups. Screenshots: `.cache/arrow-bug-prefix-repro.png`, `.cache/arrow-bug-fix-after-expand.png`, `.cache/arrow-bug-fix-scrolled.png`.
+- Version bumped to `0.3.2`.
+
+## [0.3.1] - 2026-12-23
+
+### Fixed
+
+- **Multiple expanded groups overlapped the scroll arrows / other title-bar controls, and scrolling forward could not show all groups.** The old layout picked the "first visible member" of each group on every update and measured visibility against the whole `#tab-bar-container` (which includes the scroll arrows and title-bar space). When scrolling the native `.tabs` strip, the leading reservation moved between tabs, tabs jumped, and a group chip could be placed from a clipped tab rect far outside the strip — on top of the title bar and scroll buttons.
+  - Layout now measures the native scrolled viewport (`.tabs-wrapper > .tabs`) and keeps the leading margin permanently on each expanded group's leading tab, even while that tab is scrolled out, so scrolling never reattaches the reservation to another tab.
+  - A tab-bar chip is only drawn when its full width fits inside the visible strip (with the strip's 1px padding tolerance). Chips scrolled out are disposed; scrolling back recreates them at the correct position. Scroll arrows / title-bar controls are never covered.
+- Updated the GitHub metadata to the real repository: `https://github.com/Michael-Jinrong-Luo/ZoteroGroupTab` (manifest homepage / update URL, package repository / homepage / bugs).
+
+### Tests
+
+- 70 unit tests passing (13 files).
+- Verified in an isolated copy of the user's real profile/data (9 expanded groups, 15 tabs, 1463 CSS-px window): initial layout, repeated *Scroll forwards* reaching the end (scrollLeft 988, chips for Groups 4–9 inside the strip) and scrolling back to 0 (Group 1 & Group 3 chips restored). No chip intersects the scroll arrows or title bar. The scroll-clamp cause was also fixed: the layout no longer clears tab-reservation styles while measuring, because that temporarily shrank `scrollWidth` and clamped `scrollLeft` to the unreserved maximum. 41-step smoke tests on Zotero 10.0.11 and 9.0.3 also pass.
+- Version bumped to `0.3.1`.
+
+## [0.3.0] - 2026-12-23
+
+### Added
+
+- **Space + click solo expand**: Hold Space while clicking a collapsed group pill (native tab bar / menu bar) or sidebar group header to expand only that group and collapse every other expanded group. Added the `group.expandSolo` command, a context-menu entry *Expand only this group*, and a shared `observeSpaceKey` tracker (ignores Space typed in inputs/textareas/contenteditable).
+- **Read-only shared workspaces**: `workspace.exportShared` writes a `kind: "grouptab-shared-workspace"` package (`formatVersion: 1`, `readOnly: true`); `workspace.importShared` imports it as a read-only workspace (the generic Import button also recognises shared packages). The workspaces hub panel has *Export shared* / *Import shared* buttons and a *Read-only* badge; update-from-window and rename are rejected for read-only workspaces (open / export / local delete remain available). New events: `workspace:shared_exported`, `workspace:shared_imported`.
+- **Archive enhancements**: optional archive notes (`group.archiveNote`, `group:archiveNoteUpdated`), archive search across group name / member titles / notes, note display and add/edit button in the Archive hub panel, and the palette command `groupArchive.open`.
+- **Guide & onboarding**: new `help-onboarding` feature with a first-run welcome dialog (shown once per profile, skipped during the smoke self-test), a **Guide** tab in the tools hub (basics, shortcuts, tools links, show-welcome-again), and the `help.openGuide` / `help.showWelcome` commands.
+
+### Changed
+
+- **Repository documentation is English-only**: translated `docs/01-product-plan.md`, `docs/02-architecture.md`, `docs/03-extension-model.md`, `docs/04-roadmap-and-decisions.md` and this changelog to English; `README.md` is English. Chinese is kept only in `README.zh-CN.md` and the product's `zh-CN` localization resources (`addon/locale/zh-CN`, `src/locale/messages.ts`).
+- `.gitignore` now excludes local worktrees (`copilot-worktrees/`, `ZoteroGroupTab/`). Version bumped to `0.3.0`.
+
+### Tests
+
+- **70** unit tests passing (13 files): new solo-expand test, read-only shared workspace export/import test (including blocked update/rename and generic import), archive-note assertion.
+- Zotero 10.0.11 and 9.0.3: **41-step** smoke (adds `collapse.solo_space_click`; hub now includes Archive, Workspace sync and Guide tabs).
 
 ## [0.2.1] - 2026-12-22
 
 ### Fixed
 
-- **悬停预览循环闪烁**：v0.2.0 在鼠标移开时会立即卸载“为预览唤醒”的未加载标签；Zotero 的 `unload` 会移除并重建原生标签 DOM，鼠标仍停在原位置就会再次触发悬停，形成「加载 → 卸载 → 重新加载」循环。现在预览唤醒的标签在指针移开后**保持已加载**（由 Zotero 自己的 LRU 卸载机制管理），不再重建标签 DOM。
-- **交互平滑**：`mouseout` 后延迟 120ms 再隐藏（`HIDE_GRACE_MS`）。若标签被 Zotero 重新渲染：同一 tab id 的新节点会被采纳并重新定位卡片，不重建预览；`relatedTarget` 为空的 mouseout 会用 `anchor.matches(":hover")` 确认指针是否仍在标签上（Zotero 加载 reader 时会触发这种 mouseout），避免误隐藏；子节点重渲染的 mouseout 直接忽略；锚点断开时短暂等待新节点（最多 1.2s）。窗口 `mouseleave` 立即隐藏。
-- **滚动不再误隐藏**：滚动事件只重新定位卡片；只有悬停的标签/侧边栏行滚出视口时才隐藏。阅读器加载触发的无关内容滚动不会再让预览闪烁。
-- 移除已无用途的 `TabPort.releaseTabPreview` 与适配器的 `previewLoaded` 追踪，避免死代码。
+- **Hover preview flicker loop**: In v0.2.0, moving the mouse away immediately unloaded tabs that had been woken up for previews. Zotero's `unload` removes and rebuilds the native tab DOM, so if the pointer was still in the same position it triggered hover again, creating a "load → unload → reload" loop. Preview-woken tabs now **stay loaded** after the pointer moves away (managed by Zotero's own LRU unloading), and the tab DOM is no longer rebuilt.
+- **Smoother interactions**: Hide 120ms after `mouseout` (`HIDE_GRACE_MS`). If Zotero re-renders the tab: the new node with the same tab id is adopted and the card repositioned without rebuilding the preview; a `mouseout` with an empty `relatedTarget` uses `anchor.matches(":hover")` to confirm whether the pointer is still over the tab (Zotero fires this kind of mouseout when loading the reader), avoiding false hides; mouseouts from re-rendered child nodes are ignored; when the anchor is detached, briefly wait for a new node (up to 1.2s). Window `mouseleave` hides immediately.
+- **Scrolling no longer hides the preview incorrectly**: Scroll events only reposition the card; it hides only when the hovered tab/sidebar row scrolls out of the viewport. Unrelated content scrolling triggered by loading the reader no longer makes the preview flicker.
+- Removed the now-unused `TabPort.releaseTabPreview` and the adapter's `previewLoaded` tracking to eliminate dead code.
 
 ### Changed
 
-- **明确不再支持 Zotero 7**：只支持并验证 Zotero 9.x / 10.x（`strict_min_version: "9.0"`、`strict_max_version: "10.0.*"` 不变）。移除 README / 路线图 / 产品计划 / 架构 / M4 文档中的 Zotero 7 兼容承诺，新增 ADR-013 取代 ADR-001 中 Zotero 7 部分；不实现旧菜单注入 / 旧 FTL / 7.x 冒烟。能力探测保留用于 9/10 小版本差异与可选功能降级。
-- 版本升至 `0.2.1`。
+- **Zotero 7 is explicitly no longer supported**: Only Zotero 9.x / 10.x are supported and verified (`strict_min_version: "9.0"`, `strict_max_version: "10.0.*"` unchanged). Removed Zotero 7 compatibility promises from the README / roadmap / product plan / architecture / M4 docs and added ADR-013 to supersede the Zotero 7 portion of ADR-001; no legacy menu injection / legacy FTL / 7.x smoke tests. Capability detection is retained for 9/10 minor-version differences and optional feature degradation.
+- Version bumped to `0.2.1`.
 
 ### Tests
 
-- 单测 **68 项**通过（13 文件）。
-- 预览未加载标签冒烟更新：强制 `Zotero_Tabs.unload(readerTabId)` → 悬停后台唤醒并截图、不切换选中标签 → 模拟加载时标签 DOM 重渲染的 `mouseout`（无 relatedTarget）后 450ms 内卡片零移除（MutationObserver）→ 正常移开隐藏卡片且标签保持 `reader`（不再 `-unloaded`）。两版本 40 步冒烟通过结果见 DEVLOG。
+- **68** unit tests passing (13 files).
+- Preview-unloaded-tab smoke test updated: force `Zotero_Tabs.unload(readerTabId)` → hover wakes it in the background and captures a screenshot without switching the selected tab → simulate a `mouseout` (no relatedTarget) from tab DOM re-render during load and assert zero card removals within 450ms (MutationObserver) → moving away normally hides the card while the tab stays `reader` (no longer `-unloaded`). Results of the 40-step smoke tests on both versions are in DEVLOG.
 
 ## [0.2.0] - 2026-12-22
 
 ### Added
 
-- **分组重命名入口**：分组右键菜单新增「重命名」，打开窗口内文本输入框（预填当前名称，Enter 保存 / Esc 取消）。原侧边栏双击重命名继续可用；`group.rename` 命令不变，新增 `group.renamePrompt`。
-- **分组归档（`group-archive` 功能）**：右键「归档分组」保存分组元数据与成员描述、关闭成员标签并从活动工作区移除；工具中心新增 **归档** 页，可恢复（用原 group id 重新创建、后台重新打开成员并重新绑定，关联的课题笔记 / 收藏夹数据自动保留）或永久删除（带确认，并清理关联数据）。锁定分组会阻止归档。新增 `groupArchive` 服务、`group:beforeArchive` / `group:archived` / `group:unarchived` / `group:archiveDeleted` 事件；`CreateGroupInput` 支持恢复用 `id` / `createdAt`。
-- **M4 稳定扩展 API（apiVersion 1）**：`Zotero.GroupTab.api.createExtension({id,name,version})` 返回带作用域的扩展句柄，可注册命令、菜单、插槽、命令面板提供者、设置区段、事件 / 拦截器，并可 `execute` / `toast` / `getWindowIds` / `getSnapshot`；`ext.dispose()` 只移除本扩展贡献。完整文档 [`docs/m4-public-api.md`](docs/m4-public-api.md)。
-- **M4 工作区目录同步（`workspace-sync` 功能）**：`sync.configure` 选择目录，`sync.now` 对已保存工作区做三方合并（基于 `base` 内容指纹）：仅本地变更推送、仅远程变更拉取、双方不同修改保留为冲突；删除通过带 revision 的 tombstone 传播；`sync.resolveConflict` 支持 `local` / `remote` / `both`（both 会把远程版本另存为冲突副本并同步）。工具中心新增 **工作区同步** 页显示目录、上次同步、统计与可操作的冲突按钮。共享文件为目录内 `workspace-sync.json`（`formatVersion: 1`）。新增 `workspaceSync` 服务、`workspace-sync:completed` / `workspace-sync:resolved` 事件、`workspace.putSynced` / `workspace.removeSynced` 适配器窗口。
-- **M4 第三方参考扩展**：`examples/ai-organizer/` 是独立（不打包进核心 XPI）的示例插件，只通过 `Zotero.GroupTab.api` 注册命令与 `hub.panels` 插槽：默认离线启发式命名建议；用户自行设置 OpenAI 兼容 endpoint / key 后才发起 LLM 请求（不内置密钥、不默认联网）。详见其 README。
+- **Group rename entry point**: Added "Rename" to the group context menu, opening an in-window text input (prefilled with the current name, Enter saves / Esc cancels). Sidebar double-click rename remains available; the `group.rename` command is unchanged, and `group.renamePrompt` is added.
+- **Group archiving (`group-archive` feature)**: Context menu "Archive group" saves group metadata and member descriptions, closes member tabs and removes the group from the active workspace; a new **Archive** page in the Hub lets users restore (recreate with the original group id, reopen members in the background and rebind them; associated project notes / collection data are retained automatically) or permanently delete (with confirmation, cleaning up associated data). Locked groups cannot be archived. Added the `groupArchive` service and `group:beforeArchive` / `group:archived` / `group:unarchived` / `group:archiveDeleted` events; `CreateGroupInput` supports `id` / `createdAt` for restoration.
+- **M4 stable extension API (apiVersion 1)**: `Zotero.GroupTab.api.createExtension({id,name,version})` returns a scoped extension handle that can register commands, menus, slots, command palette providers, settings sections, events / interceptors, and provides `execute` / `toast` / `getWindowIds` / `getSnapshot`; `ext.dispose()` removes only this extension's contributions. Full docs: [`docs/m4-public-api.md`](docs/m4-public-api.md).
+- **M4 workspace directory sync (`workspace-sync` feature)**: `sync.configure` selects a directory; `sync.now` performs a three-way merge of saved workspaces (based on `base` content fingerprints): local-only changes are pushed, remote-only changes pulled, and differing changes on both sides are kept as conflicts; deletions propagate via revisioned tombstones; `sync.resolveConflict` supports `local` / `remote` / `both` (both saves the remote version as a conflict copy and syncs it). A new **Workspace Sync** page in the Hub shows the directory, last sync, statistics and actionable conflict buttons. The shared file is `workspace-sync.json` in the directory (`formatVersion: 1`). Added the `workspaceSync` service, `workspace-sync:completed` / `workspace-sync:resolved` events, and `workspace.putSynced` / `workspace.removeSynced` adapter windows.
+- **M4 third-party reference extension**: `examples/ai-organizer/` is a standalone example plugin (not bundled into the core XPI) that registers commands and `hub.panels` slots only through `Zotero.GroupTab.api`: offline heuristic name suggestions by default; LLM requests are made only after the user configures an OpenAI-compatible endpoint / key (no built-in key, no network access by default). See its README.
 
 ### Fixed
 
-- **Preview 一直显示 “Preview unavailable”**：根因是 Zotero 10 会卸载较久未用的 reader / note 标签（`reader-unloaded` / `note-unloaded`），这些 `tab-content` 没有 iframe，旧预览只查找已加载的 frame。现在对悬停的未加载标签调用 `Zotero_Tabs` 自己的 load hook 在后台唤醒它（不切换当前标签），等待 frame 后捕获，指针移开时再让 Zotero 卸载（仅当用户没有选中该标签）；新增 `TabPort.prepareTabPreview` / `releaseTabPreview` 与 `grouptab-preview-loading` 文案。修复适用于后台标签、已选标签与未加载标签。
+- **Preview always showed "Preview unavailable"**: Root cause: Zotero 10 unloads reader / note tabs that have been idle for a while (`reader-unloaded` / `note-unloaded`); these `tab-content` elements have no iframe, and the old preview only looked for loaded frames. Now, for hovered unloaded tabs, the extension calls `Zotero_Tabs`' own load hook to wake them in the background (without switching the current tab), waits for the frame and captures it, then lets Zotero unload the tab when the pointer leaves (only if the user has not selected that tab). Added `TabPort.prepareTabPreview` / `releaseTabPreview` and `grouptab-preview-loading` strings. The fix applies to background tabs, selected tabs and unloaded tabs.
 
 ### Changed
 
-- 工具中心新增归档与同步面板；README / 扩展模型 / M4 API 文档更新；`strict_min_version` 仍为 `9.0`（Zotero 7 实机兼容层与只读共享导出留待下一批，见文档）。
-- 版本升至 `0.2.0`。
+- Added Archive and Sync panels to the Hub; updated README / extension model / M4 API docs; `strict_min_version` remains `9.0` (the Zotero 7 runtime compatibility layer and read-only shared export are deferred to the next batch; see docs).
+- Version bumped to `0.2.0`.
 
 ### Tests
 
-- 单测 **68 项**（13 文件）通过：新增分组归档（归档→恢复→永久删除、锁定阻止归档）、公共 API（作用域注册 / 执行 / 事件 / dispose / 重复 id）、工作区同步（推送→拉取→删除墓碑→冲突→both 解决）。
-- Zotero 10.0.11 / 9.0.3 实机冒烟 40 步（含新增 `ui.group_rename_prompt`、`m4.public_api`、`m4.workspace_sync`；预览步骤会强制卸载 reader 标签并验证后台唤醒、不切换选中标签、移开后重新卸载）。
+- **68** unit tests (13 files) passing: added group archiving (archive → restore → permanent delete, lock blocks archive), public API (scoped registration / execution / events / dispose / duplicate ids), and workspace sync (push → pull → deletion tombstone → conflict → both resolution).
+- Zotero 10.0.11 / 9.0.3 real-machine 40-step smoke tests (including new `ui.group_rename_prompt`, `m4.public_api`, `m4.workspace_sync`; preview steps force-unload the reader tab and verify background wake-up, no switch of the selected tab, and unloading again after the pointer leaves).
 
 ## [0.1.3] - 2026-12-22
 
 ### Fixed
 
-- **分组右键菜单所有菜单项点了没反应**：`ContextMenuController` 的外部点击检测使用了 `event.target instanceof Object`；在 chrome / Xray 环境中该判断会失败，菜单在自身 `mousedown` 时就被当作“外部点击”关闭，后面的 `click` 命令处理器永远收不到（日志中没有任何 command 记录）。现改用 `composedPath()` / `contains()` 的跨 compartment 安全判断。另给菜单容器加 `-moz-window-dragging: no-drag`，当菜单顶部覆盖标签栏 / 菜单栏拖动区域时也能点击。
-- **`⋯ N` 溢出胶囊选择行为**：点击不再直接展开“下一个”，而是弹出选择菜单，列出所有被收起的折叠分组（颜色点 + 名称 + 数量），点击哪一项就展开哪一组。新增 `ContextMenuController.openActions()` 作为运行时菜单的开放窗口；`grouptab-more-collapsed` 文案同步更新为“点击选择”。
-- **“Show panel” 悬浮胶囊挡路**：现在可以按住拖动（4px 阈值区分拖动与点击），位置被限制在窗口内；拖动后的坐标经 `ui.setLauncherPosition` 写入 `core.ui.launcherPosition` 并持久化（窗口尺寸变化时自动夹紧）。拖动不会误触打开面板，普通单击仍然打开；停止拖动后立刻释放拖拽状态。
+- **All items in the group context menu did nothing when clicked**: `ContextMenuController`'s outside-click detection used `event.target instanceof Object`; in chrome / Xray environments this check fails, so the menu closed as an "outside click" on its own `mousedown` and the later `click` command handler never received the event (no command records in the log). Now uses the cross-compartment-safe `composedPath()` / `contains()` check. Also added `-moz-window-dragging: no-drag` to the menu container so it stays clickable when its top overlaps the tab bar / menu bar drag area.
+- **`⋯ N` overflow pill selection behavior**: Clicking no longer expands the "next" group directly; it opens a selection menu listing all collapsed groups that were tucked away (color dot + name + count), and clicking an item expands that group. Added `ContextMenuController.openActions()` as the open window for runtime menus; the `grouptab-more-collapsed` text is now "Click to choose".
+- **"Show panel" floating pill got in the way**: It can now be dragged (a 4px threshold distinguishes dragging from clicking), and its position is clamped within the window; after dragging, the coordinates are written to `core.ui.launcherPosition` via `ui.setLauncherPosition` and persisted (automatically clamped when the window is resized). Dragging does not accidentally open the panel; a normal click still opens it; the drag state is released immediately after dragging stops.
 
 ### Changed
 
-- **悬停预览更轻、并且移开即清空**：单个固定 340×212 的内存 `<canvas>` 直接绘制 `drawSnapshot` 结果的 cover 裁剪（对齐顶部，与原 `<img>` 构图一致），去掉每 900 ms 一次的 canvas→PNG→data URL→`<img>` 解码链路。同一时间只存在被悬停标签的一张预览卡；移开 / 滚动 / 按下鼠标会立刻移除卡片、把 canvas 置 0×0 释放位图、停止刷新定时器，并作废正在 await 的 `drawSnapshot`（返回后直接 `close()` 丢弃）。窗口 / 文档隐藏时跳过捕获；不缓存任何预览画面，只保留条目元数据缓存。
-- 宿主 / `UiState` 新增 `launcherPosition`（`{left, top} | null`，缺失或非法时归一化为 `null`）；`normalizeState` 校验它。
-- 版本升至 `0.1.3`。
+- **Hover previews are lighter and clear on leave**: A single fixed 340×212 in-memory `<canvas>` draws the cover-cropped `drawSnapshot` result directly (top-aligned, matching the old `<img>` composition), removing the 900 ms canvas→PNG→data URL→`<img>` decode chain. Only one preview card exists at a time for the hovered tab; moving away / scrolling / pressing the mouse immediately removes the card, sets the canvas to 0×0 to release the bitmap, stops the refresh timer, and invalidates any in-flight awaited `drawSnapshot` (when it returns it is immediately discarded with `close()`). Capture is skipped when the window / document is hidden; no preview frames are cached, only item metadata is cached.
+- Added `launcherPosition` to the host / `UiState` (`{left, top} | null`; missing or invalid values normalize to `null`); `normalizeState` validates it.
+- Version bumped to `0.1.3`.
 
 ### Tests
 
-- 单测 61 项通过：新增 `normalizeState` 对 `launcherPosition` 有效值 / 非法值的用例。
-- 冒烟新增 `ui.group_menu_click`：派发菜单项的 `mousedown → mouseup → click`，断言 mousedown 后菜单仍在，并验证 `group.lock` 真正执行、菜单关闭，随后解锁；新增 `ui.launcher_drag`：派发 pointerdown/move/up，断言位置持久化、限制在窗口内、拖动后的 click 不误开面板、后续普通单击仍能打开。
-- 预览冒烟改为断言 canvas 尺寸 340×212、同一时刻仅一张卡片、鼠标移开后 canvas 为 0×0（位图释放）。
-- Zotero 10.0.11 / 9.0.3 的 **37 步**实机冒烟通过；10.0.11 有一次 `ui.preview` 被外部输入干扰失败、重跑通过（9.0.3 一次通过）。
-- 隔离用户数据副本真实窗口验证：右键 `Group 1` 胶囊 → 点击 `Lock group`，日志出现 `group.lock` 且分组进入锁定；`⋯ 2` 打开选择菜单，点第二项 `Group 9` 后仅该组展开；悬浮按钮拖动后坐标写入 state。
+- 61 unit tests passing: added `normalizeState` cases for valid / invalid `launcherPosition` values.
+- Added smoke test `ui.group_menu_click`: dispatches the menu item's `mousedown → mouseup → click`, asserts the menu is still open after mousedown, verifies `group.lock` actually runs and the menu closes, then unlocks; added `ui.launcher_drag`: dispatches pointerdown/move/up, asserts position persistence and clamping within the window, that the click after dragging does not open the panel, and that a later normal click still opens it.
+- Preview smoke tests now assert the canvas size is 340×212, only one card exists at a time, and the canvas is 0×0 after the mouse leaves (bitmap released).
+- **37-step** real-machine smoke tests passed on Zotero 10.0.11 / 9.0.3; on 10.0.11, `ui.preview` failed once due to interference from external input and passed on rerun (9.0.3 passed on the first try).
+- Real-window verification with an isolated user-data copy: right-click the `Group 1` pill → click `Lock group`, the log shows `group.lock` and the group becomes locked; `⋯ 2` opens the selection menu, and clicking the second item `Group 9` expands only that group; after dragging the floating button, its coordinates are written to state.
 
 ## [0.1.2] - 2026-12-22
 
 ### Changed
 
-- **折叠胶囊移到菜单栏**：原生折叠的分组隐藏全部成员标签，不再占用标签栏的 132px 占位；折叠胶囊显示在窗口菜单栏 Help 右侧。多个折叠分组按分组顺序依次排列，放不下时收进一个 `⋯ N` 胶囊，点击逐个展开下一个折叠组。
-- **展开时胶囊前置且更紧凑**：胶囊改为位于本组第一个标签之前（Chrome 标签组风格），通过 `margin-left` 预留空间；高度从 24px 降到 22px，宽度按名称自适应，最大 136px；展开时隐藏数量，折叠时显示数量。
-- **开放窗口**：`tabbar.groupChip.after` 插槽上下文新增 `placement: "tabbar" | "menubar"`，继续承载 `group-lock` 锁图标等贡献；右键菜单、命令与 `contextMenu.group` 两种位置均可用。新增 `grouptab-more-collapsed` 中英文文案。
-- 位置计算拆分为颜色样式与预留样式两段，避免自身 margin 影响测量；宿主为 `#toolbar-menubar` 增加 ResizeObserver，菜单栏宽度 / 可见性变化时重新排布。
-- 版本升至 `0.1.2`。
+- **Collapsed pills moved to the menu bar**: Groups collapsed with the native mode hide all member tabs and no longer occupy a 132px placeholder in the tab bar; the collapsed pill is shown in the window menu bar to the right of Help. Multiple collapsed groups are arranged in group order; when they do not fit, they collapse into a `⋯ N` pill, and clicking expands the next collapsed group one at a time.
+- **Expanded pill is placed first and is more compact**: The pill is now positioned before the group's first tab (Chrome tab group style), with space reserved via `margin-left`; height reduced from 24px to 22px, width adapts to the name with a maximum of 136px; the count is hidden when expanded and shown when collapsed.
+- **Open windows**: The `tabbar.groupChip.after` slot context adds `placement: "tabbar" | "menubar"`, continuing to host contributions such as the `group-lock` lock icon; context menus, commands and `contextMenu.group` remain available in both positions. Added `grouptab-more-collapsed` strings in English and Chinese.
+- Position calculation split into color styling and reserved-space styling to avoid the element's own margin affecting measurement; the host adds a ResizeObserver for `#toolbar-menubar` and re-lays out when the menu bar width / visibility changes.
+- Version bumped to `0.1.2`.
 
 ### Tests
 
-- 单测更新折叠语义：折叠后隐藏全部成员（`t1`、`t2`），不再产生 placeholder；`collapse.mouse_sequence` 实测禁用拖动区域后，折叠胶囊移入菜单栏后也能被 Gecko 完整鼠标序列展开。
-- 冒烟新增断言：折叠后全部成员 `display:none`、无 `132px` 占位、胶囊在 `#toolbar-menubar` 行内且位于 Help 右侧；展开后胶囊回到标签栏、位于本组第一个标签前 6px、宽度 ≤136px 且不显示数量。
-- 隔离用户数据副本实测：Group 1 / Group 2 同时折叠时在 Help 后并排显示；展开一组后其余胶囊留在菜单栏、展开组以「胶囊 → 标签」顺序回到标签栏；8 个长名折叠分组显示 3 个胶囊 + `⋯ 5`，点击可逐个展开。Windows `WM_NCHITTEST`：菜单栏胶囊为 `HTCLIENT (1)`，空白菜单栏仍为 `HTCAPTION (2)`。
-- Zotero 10.0.11 / 9.0.3 35 步冒烟全部通过，`npm run check` 60 项单测通过。
+- Unit tests updated for collapse semantics: after collapsing, all members are hidden (`t1`, `t2`) and no placeholder is produced; `collapse.mouse_sequence` confirms that after disabling the drag region, the collapsed pill in the menu bar can still be expanded by a full Gecko mouse sequence.
+- Smoke tests add assertions: after collapsing, all members are `display:none`, no `132px` placeholder, the pill is inline in `#toolbar-menubar` to the right of Help; after expanding, the pill returns to the tab bar, 6px before the group's first tab, width ≤136px and the count is hidden.
+- Isolated user-data copy verification: with Group 1 / Group 2 both collapsed they appear side by side after Help; after expanding one group, the other pills stay in the menu bar and the expanded group returns to the tab bar in "pill → tabs" order; with 8 long-named collapsed groups, 3 pills + `⋯ 5` are shown, and clicking expands them one by one. Windows `WM_NCHITTEST`: menu-bar pill returns `HTCLIENT (1)`, blank menu bar still returns `HTCAPTION (2)`.
+- Zotero 10.0.11 / 9.0.3 35-step smoke tests all passed; `npm run check` 60 unit tests passed.
 
 ## [0.1.1] - 2026-12-22
 
 ### Fixed
 
-- **真实鼠标单击分组胶囊无响应 / 疑似需要双击的根因**：原生标签栏 `#tab-bar-container` 是窗口拖动区域（`-moz-window-dragging: drag`）。分组胶囊覆盖层不在该容器的子树内，之前没有声明 `no-drag`，于是 Windows 在真实鼠标命中测试时把胶囊像素判定为 `HTCAPTION`（标题栏拖动区域），点击被当作拖窗口吞掉，永远到不了页面的 pointerdown/click；`element.click()` / `sendMouseEvent` 等合成事件绕过 OS 命中测试，所以此前冒烟一直通过。现在 `.gt-chip` 及其子元素显式设置 `-moz-window-dragging: no-drag`，真实单击可直达页面；标签栏空白处仍可拖动窗口。
-- 顺带修正胶囊的 `aria-expanded` 语义（展开时为 `true`、折叠时为 `false`）。
+- **Root cause of group pills not responding to real mouse clicks / seeming to need a double click**: The native tab bar `#tab-bar-container` is a window drag region (`-moz-window-dragging: drag`). The group pill overlay is not inside that container's subtree and previously did not declare `no-drag`, so on Windows the real mouse hit test classified pill pixels as `HTCAPTION` (title-bar drag region); clicks were swallowed as window drags and never reached the page's pointerdown/click. Synthetic events such as `element.click()` / `sendMouseEvent` bypass OS hit testing, so earlier smoke tests kept passing. Now `.gt-chip` and its children explicitly set `-moz-window-dragging: no-drag`, so real clicks reach the page; the blank tab bar can still drag the window.
+- Also corrected the pill's `aria-expanded` semantics (`true` when expanded, `false` when collapsed).
 
 ### Tests
 
-- 冒烟新增 `collapse.mouse_sequence`：通过 `nsIDOMWindowUtils.sendMouseEvent` 发出完整 pointerdown / mousedown / pointerup / mouseup / click 序列，并断言胶囊的 `-moz-window-dragging` 计算值为 `no-drag`、胶囊 / 侧边栏标题 / 折叠提示单击均可折叠与展开；新增单测锁定该 CSS 回归。两平台实机冒烟全部通过。
-- 在隔离 profile 用 Windows `WM_NCHITTEST` 实测：修复前胶囊中心返回 `HTCAPTION (2)`，修复后返回 `HTCLIENT (1)`，标签栏空白处仍为 `HTCAPTION (2)`。
+- Added smoke test `collapse.mouse_sequence`: dispatches a full pointerdown / mousedown / pointerup / mouseup / click sequence via `nsIDOMWindowUtils.sendMouseEvent`, and asserts the computed `-moz-window-dragging` of the pill is `no-drag`; single clicks on the pill / sidebar header / collapse hint all collapse and expand; added a unit test locking in this CSS regression. Real-machine smoke tests passed on both platforms.
+- Measured with Windows `WM_NCHITTEST` in an isolated profile: before the fix, the pill center returned `HTCAPTION (2)`; after the fix it returns `HTCLIENT (1)`, and the blank tab bar still returns `HTCAPTION (2)`.
 
 ### Notes
 
-- 版本升至 `0.1.1`。安装后请**完全退出并重启 Zotero**再验证；Zotero 的 profile 启动缓存可能在热安装 / 覆盖 XPI 后继续提供旧版插件脚本（本次排查中复现，清掉 `startupCache` 或完整重启后新代码才生效）。
+- Version bumped to `0.1.1`. After installation, **fully quit and restart Zotero** before verifying; Zotero's profile startup cache may continue serving the old plugin script after a hot install / XPI overwrite (reproduced during this investigation; clearing `startupCache` or a full restart is required for the new code to take effect).
 
 ## [0.1.0] - 2026-12-22
 
 ### Added
 
-- **M1 MVP 内核**：`EventBus`（观察者 + 可取消 / 可改写 / 带超时的拦截器）、`Registry`（按 owner 归属的贡献点）、`ServiceContainer`、`StateStore`（单写者、原子写、`.bak` 备份、重试与降级模式、命名空间迁移）、`CommandBus`（opId / 审计 / 事件）、`AuditLog`、`FeatureManager`（运行时启停、依赖拓扑、失败回滚）、`L10nService`（插件 FTL + 内置回退文案）。
-- **核心领域与端口**：`Group` / `TabBinding` / `TabDescriptor` / `TabHint` / `StateFile`、`TabPort`、`StatePersistencePort`、`PrefsPort`；`ZoteroTabAdapter`（`data-id` 定位、多窗口 id 分配、多占位符 CSS 隐藏）、`JsonFileStore`（`state.json` / `state.bak.json` / `snapshots/`）、`ZoteroPrefsPort`。
-- **功能模块**：
-  - `groups-core`：分组创建 / 重命名 / 配色 / 排序 / 删除、标签入组与移出、整组关闭与关闭其他、聚焦分组、撤销关闭 / 删除、跨重启对账（hint → tabId → 指纹匹配，孤儿绑定标记）。
-  - `group-collapse`：可选折叠模块，模式 `auto`（默认）/ `native` / `panel` / `off`；原生折叠用隐藏样式 + 104px 占位标签承载折叠胶囊，失败自动降级为仅面板折叠并提示；关闭模块即恢复全部隐藏标签。
-  - `group-lock`：通过 `group:beforeClose` / `group:beforeDelete` / `tab:beforeUnbind` / `tab:beforeBind` 拦截器保护已锁定分组，关闭模块即解除限制。
-  - `diagnostics`：面板诊断区（环境、能力、状态、功能模块、贡献点、最近日志与操作）+ `diagnostics.export` 诊断包导出到 `<数据目录>/group-tab/diagnostics/`。
-  - `core-ui`：标签选择 / 关闭 / 多选批量关闭、面板尺寸、模块启停、悬停预览开关、打开工具中心 / 设置、刷新等应用级命令。
-  - `settings-pane`：把插件配置迁入 Zotero「设置」窗口（`Zotero.PreferencePanes` 注册独立窗格）：侧边栏位置 / 显示、悬停预览开关、20 个功能模块启停与各自设置（折叠模式、工作区默认打开方式、快照保留数 / 间隔、批量打开阈值、快捷键开关等），以及诊断包导出、数据 / 日志目录与版本信息；通过 `Zotero.GroupTab.preferences` 桥接脚本与内核。
-  - `tab-menu`：原生标签右键菜单（`Zotero.MenuManager` `main/tab`）：加入分组（动态子菜单列出分组 + 「新建分组…」，当前分组 / 已锁定分组禁用并带后缀提示）、用此标签新建分组、移出分组；**支持多选**：Ctrl/Shift 多选后菜单标题显示数量，操作应用到全部选中标签（批量绑定 / 批量移出 / 一次新建分组），锁定分组整体拦截不产生部分修改；固定标签（文库标签）不显示分组项；停用模块即反注册菜单。
-- **原生菜单适配器**：`ZoteroNativeMenuAdapter`（`infrastructure/zotero/zotero-menu-adapter.ts`）统一封装 `MenuManager` 的注册 / 反注册、子菜单动态填充、`_key` / `_mainKey` 与 FTL 本地化；内核以 `nativeMenu` 服务提供给各功能，其他功能可自行注册自己的 `main/tab` 菜单。
-  - `recovery-center`：快照（手动 / 自动 / 打开前 / 恢复前 / 关闭时，可设保留数）、基于 `session.json` 标记的崩溃检测与提示、恢复中心面板（搜索、快照恢复、关闭 / 删除分组与已打开工作区的选择性恢复）；快照恢复只回滚 `core`（分组 / 绑定 / 布局），缺失的条目标签会按描述重新打开并绑定；提供 `snapshots` 服务供其他功能在打开工作区前做快照。
-  - `workspaces`：把当前窗口分组保存为工作区；打开时弹窗选择「替换当前分组标签 / 追加到当前窗口」并可记住选择（也可在面板设置默认方式），打开前自动快照，缺失条目汇总提示；支持更新、重命名、删除、导出 JSON 到 `<数据目录>/group-tab/workspaces/`、导入 JSON（重名自动加序号）。
-  - `reading-queue`：按 Zotero 条目保存「待读 / 在读 / 已读」状态（跨标签、跨工作区共享），分组卡片显示进度条与「下一项」跳转，全局队列面板支持加入当前标签、切换状态、移除与下一项（优先跳到「在读」）。
-  - `group-sort`：按标题 / 年份 / 添加时间 / 阅读状态一次性排序分组内标签（面板分组卡片内下拉、分组右键菜单、`group.sort` 命令）；锁定分组由 `group:beforeReorder` 拦截器阻止；提供 `groupSort` 服务。
-  - `duplicate-tabs`：检测同一窗口内指向同一条目的重复标签，提供保留一个 / 移入同组 / 全部保留（本窗口忽略）；锁定分组内的重复标签会被跳过并提示；提供 `duplicates` 服务。
-  - `batch-open`：从选中条目或当前收藏夹批量打开 PDF / 笔记到新分组；超过阈值（默认 20）先弹窗确认，显示进度、可取消，跳过无附件 / 不支持 / 打开失败的条目并汇总；提供 `batchOpen` 服务。
-  - `quick-switcher` + `group-hotkeys`：`Ctrl/Cmd+K` 命令面板，搜索标签、分组、命令（`palette: true` 的可选命令）以及通过 `palette` 服务注册的提供者（工作区已接入）；`Alt+1…9` 跳到对应分组、`Ctrl+Shift+←/→` 切换分组，可在面板中开关。
-  - `rules`：规则引擎。条件字段 10 种（收藏夹 / 标签 / 条目类型 / 作者 / 年份 / 期刊 / 标题 / 标签页类型 / 是否有批注 / 阅读状态），操作符 11 种（是 / 不是 / 包含 / 不包含 / 正则 / 大于 / 小于 / 属于 / 不属于 / 存在 / 不存在），条件组 `all / any` 与嵌套组 + 逐条件 `not`（API / JSON）；规则支持优先级、启停、目标分组、动作「自动入组 / 仅建议」；新标签出现（防抖 300ms）时自动评估并绑定匹配的自动规则（锁定分组由 `group-lock` 拦截）；面板表单可新建规则（多条条件 + 字段自适应值控件），列表支持启停 / 上移下移 / 删除；命令 `rules.create / update / toggle / delete / move / export / import`；提供 `rules` 服务。
-  - `organize-wizard`：扫描未分组标签并按规则优先级给出建议（干跑预览，不修改状态），面板可勾选部分或全部应用；锁定分组的建议会被跳过并提示；命令 `wizard.preview / wizard.apply`；提供 `organizeWizard` 服务；依赖 `rules`（停用规则时级联停用）。
-  - `focus-mode`：专注模式（每窗口只显示当前分组标签与固定标签，隐藏其他分组标签与覆盖层胶囊 / 色带；独立样式元素 `grouptab-focus-<windowId>`，与折叠样式互不覆盖）与课题切换（从面板切换到任意工作区：替换模式关闭当前分组标签后打开，或追加模式保留当前标签；切换后自动聚焦新分组）；分组卡片聚焦按钮、分组右键菜单、`focus.enter / exit / toggle / switchWorkspace` 命令；提供 `focusMode` 服务。
-  - `group-notes`：给分组绑定一条 Zotero 笔记作为课题主页（`ext['group-notes']`）；支持绑定当前笔记标签、新建课题笔记（写入 Zotero 笔记库并绑定）、打开笔记（复用已打开的笔记标签或新开标签并选中）、解除绑定；在分组卡片（侧栏）展示；删除分组只移除绑定、不删除笔记；命令 `groupNotes.bind / create / unbind / open`；提供 `groupNotes` 服务。
-  - `collection-sync`：分组与 Zotero 收藏夹关联（`ext['collection-sync']`）；打开属于已关联收藏夹的条目标签时自动归入对应分组（锁定分组跳过）；从分组写入收藏夹仅在用户确认后执行（新建收藏夹或向已关联收藏夹补充条目，适配器在数据库事务中执行、失败回滚，未确认时不改动收藏夹）；分组卡片内「关联当前收藏夹 / 创建收藏夹 / 写入收藏夹 / 解除关联」与确认弹窗；命令 `collectionSync.link / unlink / list / pushGroup`；提供 `collectionSync` 服务。
-- **端口与内核扩展**：`TabPort.openTab`（按条目打开 reader / note 标签并等待新标签）、只读 `ItemPort` / `ZoteroItemAdapter` 与 `LibraryPort` / `ZoteroLibraryAdapter`（当前选择、当前收藏夹、条目到可打开 PDF/笔记的解析）、`ItemPort.getFacts`（条目类型 / 作者 / 年份 / 期刊 / 标签 / 收藏夹 / 是否有批注，供规则与后续功能使用）、`LibraryPort` 扩展（收藏夹信息 / 顶层条目解析 / 事务内创建收藏夹与补充条目 / 创建 Zotero 笔记）、`EventBus.emitAsync`（串行等待观察者，用于 `app:shutdown` 关闭前快照与清理标记）、通用窗口内选择弹窗 `ui/modal.ts`、内核级 `PaletteRegistry`（`palette` 服务，功能可注册搜索提供者）、`GroupService.reorderGroupMembers` + `group:beforeReorder`（`group-lock` 同步拦截）、`CommandContribution.palette` 标记。
-- **界面（2026-12-22 UI 打磨）**：
-  - **侧边栏重做为垂直标签栏**：分组卡片可折叠（折叠状态与 `group-collapse` 同步，折叠后只保留标题行）、标签行（类型图标 / 标题 / 阅读状态点 / 悬停关闭）、未分组与固定分区、搜索过滤、空状态、拖拽入组与组内拖拽排序、多选高亮；`Ctrl/Shift` 多选原生标签与侧边栏行，出现多选操作条（加入分组下拉、新建分组、移出、关闭、清除）。
-  - **设置迁入 Zotero 设置**：新增 `settings-pane` 模块注册设置窗格，侧边栏不再堆叠模块开关与配置表单；分组级功能（课题笔记、收藏夹联动、排序）的未绑定 / 未关联状态不再占用侧边栏，操作放入分组右键菜单，已绑定 / 已关联时以紧凑行展示。
-  - **工具中心（Hub）**：工作区、阅读队列、规则、整理向导、专注模式、批量打开、重复标签、恢复中心、诊断等交互面板移入模态工具中心（`hub.panels` 插槽，开放窗口：新功能可注册自己的页签），侧边栏保持专注。
-  - **悬停预览**：在侧边栏标签或原生标签栏悬停显示预览卡片（标题、类型、分组、作者 / 年份 / 期刊、标签、阅读状态），可在设置中开关；数据经只读端口与服务获取，缓存 60s。
-  - **视觉与交互（第二轮打磨，Chrome 风格）**：原生分组标签直接填充分组颜色（非选中 86% 混色 / 选中全色 + 对比文字，不再叠加半透明色带）；分组胶囊为实心圆角胶囊，宽度随名称自适应，折叠时占位宽度 132px；**单击胶囊任意位置即折叠 / 展开**（移除内部独立箭头按钮，单击不再需要双击）；侧边栏分组标题增加常显「⋯」菜单按钮，分组卡片带轻微分组色底；分组级功能未启用时保持简洁。
-  - **实时悬停预览**：预览卡片显示标签内容的**实时缩略图**（reader `<browser>` / note 编辑器 `<iframe>`，通过 `browsingContext.currentWindowGlobal.drawSnapshot` 捕获，约每 0.9s 刷新，60s 缓存条目元数据），完整换行显示标题（不再截断）、作者、年份 / 期刊、标签、分组与阅读状态；显示预览时自动隐藏 Zotero 原生标签 title 提示与侧边栏标签 title，避免重复信息；仍可在设置中开关。
-  - **原生标签右键菜单修复与增强**：修复「加入分组」子菜单在真实鼠标悬停 / 点击下完全不弹出的问题（根因：MenuManager 创建的空 `<menupopup>` 在 Firefox 中不打开，且动态 `<menu>` 上的 Fluent `data-l10n-id` 会干扰子菜单；适配器在 `updateMenuPopup` 后预填原生子菜单项并改用 `data-gt-menu-id` + 预翻译 label）；子菜单按 Chrome 顺序先列「新建分组…」再列分组，当前分组可点击（聚焦分组），锁定分组禁用；新增「折叠 / 展开分组」「聚焦分组」「关闭选中的 N 个标签」菜单项，多选时批量生效；真实鼠标点击验证 `group.create` / `group.unbindTab` 审计落盘。
-  - **第三轮打磨（2026-12-22，实机反馈修复）**：
-    - **图标不再依赖外部 PNG**：品牌图标以 base64 data URL 内嵌到脚本（`src/ui/brand.ts`），侧边栏头部、工具中心标题与 Zotero 设置窗格的导航图标全部改用内嵌图标，修复图标空白 / 显示不全。
-    - **设置窗格彻底内联**：`settings-pane` 把 XHTML / CSS / 脚本以 data URL 注册到 `Zotero.PreferencePanes`（构建时由 `virtual:pane-assets` 注入编译后的脚本文本），不再依赖 XPI 内额外资源文件能否从 jar 读取；设置脚本顶层与渲染均加异常兜底，避免 `loadSubScript` 抛错导致点击 Group Tab 仍显示上一个插件的内容。
-    - **侧边栏折叠去重与单击**：折叠分组的「N tabs hidden」提示不再带第二个三角箭头（纯文字，点击仍可展开）；分组标题与整行头部单击即折叠 / 展开（Chrome 风格，双击标题仍重命名）；折叠时隐藏分组附加行（课题笔记 / 收藏夹 / 阅读进度）。
-    - **修复「需要双击」的根因**：折叠切换一律从实时状态读取当前 collapsed，不再使用渲染时捕获的旧值；`GroupLayer` 复用胶囊 DOM（不因刷新重建）、在 pointerdown 即响应并吞掉后续 click、同样读取实时状态；原生胶囊与侧边栏之间快速切换操作不再出现无效点击。
-  - **性能与细节**：全套内联 SVG 图标替换 emoji；样式改用 Zotero 主题变量（自动适配深浅色），重写侧边栏 / 弹窗 / 工具中心 / 设置窗格 / 预览 / 命令面板样式；多选即时刷新、侧边栏按结构签名差量更新（仅选中变化时原地更新）、标签栏 DOM 变化只刷新覆盖层几何，避免整面板重建造成的迟缓与输入焦点丢失；移除侧边栏标签 title 属性避免与预览重复。
-  - 原生标签栏覆盖层（彩色分组带 + 可点击胶囊，不向 React 树插入节点）、插件自有右键菜单（分组 / 标签）、Toast。
-- **中英文文案**：`src/locale/messages.ts` 与 `addon/locale/{en-US,zh-CN}/grouptab.ftl`（397 条，带同步单测）。
-- **图标**：替换为新的 Group Tab 图标（48px / 96px）。
-- **测试**：内核、状态存储、命令总线、功能模块（基于内存伪 `TabPort` / `ItemPort` / `LibraryPort` / `FakeMenuManager` 的端到端流程）、规则求值与整理向导、专注模式 / 课题笔记 / 收藏夹联动、多选与批量锁定拦截、`SelectionStore`、`PreferencesBridge`、FTL 同步单测，共 59 项（11 个文件）；实机冒烟自检（隐藏 pref `extensions.grouptab.m1.selfTest`，34 步，含胶囊单击折叠、标题 / 提示单击折叠、无第二个箭头、内嵌图标渲染、设置窗格 data URL 加载、实时预览缩略图（笔记 + PDF 阅读器）、分组菜单、真实右键子菜单命令）。
+- **M1 MVP core**: `EventBus` (observer + cancellable / rewritable / timeout-capable interceptors), `Registry` (owner-scoped contribution points), `ServiceContainer`, `StateStore` (single writer, atomic writes, `.bak` backups, retries and degraded mode, namespace migrations), `CommandBus` (opId / audit / events), `AuditLog`, `FeatureManager` (runtime enable/disable, dependency topology, rollback on failure), `L10nService` (plugin FTL + built-in fallback strings).
+- **Core domain and ports**: `Group` / `TabBinding` / `TabDescriptor` / `TabHint` / `StateFile`, `TabPort`, `StatePersistencePort`, `PrefsPort`; `ZoteroTabAdapter` (`data-id` lookup, multi-window id allocation, multi-placeholder CSS hiding), `JsonFileStore` (`state.json` / `state.bak.json` / `snapshots/`), `ZoteroPrefsPort`.
+- **Feature modules**:
+  - `groups-core`: group create / rename / color / sort / delete, add tabs to a group and remove them, close group and close others, focus group, undo close / delete, reconciliation across restarts (hint → tabId → fingerprint matching, orphan bindings marked).
+  - `group-collapse`: optional collapse module, modes `auto` (default) / `native` / `panel` / `off`; native collapse uses hidden styles + 104px placeholder tabs to carry the collapsed pill, and on failure automatically degrades to panel-only collapse with a notice; disabling the module restores all hidden tabs.
+  - `group-lock`: protects locked groups via `group:beforeClose` / `group:beforeDelete` / `tab:beforeUnbind` / `tab:beforeBind` interceptors; disabling the module removes the restrictions.
+  - `diagnostics`: panel diagnostics section (environment, capabilities, state, feature modules, contribution points, recent logs and operations) + `diagnostics.export` exports a diagnostics bundle to `<data directory>/group-tab/diagnostics/`.
+  - `core-ui`: app-level commands for tab selection / closing / multi-select batch close, panel size, module enable/disable, hover preview toggle, open Hub / settings, refresh, etc.
+  - `settings-pane`: migrates plugin configuration into Zotero's "Settings" window (registers a separate pane via `Zotero.PreferencePanes`): sidebar position / visibility, hover preview toggle, 20 feature module toggles and their settings (collapse mode, workspace default open mode, snapshot retention count / interval, batch-open threshold, hotkey toggle, etc.), plus diagnostics export, data / log directories and version info; bridges the script and the core via `Zotero.GroupTab.preferences`.
+  - `tab-menu`: native tab context menu (`Zotero.MenuManager` `main/tab`): add to group (dynamic submenu listing groups + "New group…", with the current group / locked groups disabled and suffix hints), create new group from this tab, remove from group; **supports multi-select**: after Ctrl/Shift multi-select the menu title shows the count, and operations apply to all selected tabs (batch bind / batch unbind / create one new group); locked groups are blocked as a whole with no partial changes; pinned tabs (library tabs) do not show group items; disabling the module unregisters the menu.
+- **Native menu adapter**: `ZoteroNativeMenuAdapter` (`infrastructure/zotero/zotero-menu-adapter.ts`) encapsulates `MenuManager` registration / unregistration, dynamic submenu population, `_key` / `_mainKey` and FTL localization; the core exposes it as the `nativeMenu` service to features, and other features can register their own `main/tab` menus.
+  - `recovery-center`: snapshots (manual / automatic / before open / before restore / on close, configurable retention count), crash detection and notice based on `session.json` markers, recovery center panel (search, snapshot restore, close / delete groups, selective restore of opened workspaces); snapshot restore only rolls back `core` (groups / bindings / layout); missing item tabs are reopened by description and rebound; provides a `snapshots` service for other features to snapshot before opening a workspace.
+  - `workspaces`: saves the current window's groups as a workspace; on open, a dialog offers "replace current group tabs / append to current window" with an option to remember the choice (the default mode can also be set in panel settings), automatically snapshots before opening, and summarizes missing items; supports update, rename, delete, export JSON to `<data directory>/group-tab/workspaces/`, import JSON (duplicate names automatically get a numeric suffix).
+  - `reading-queue`: saves "to read / reading / read" status per Zotero item (shared across tabs and workspaces); group cards show a progress bar and a "next item" jump; the global queue panel supports adding the current tab, changing status, removing and next item (preferring "reading").
+  - `group-sort`: one-shot sort of tabs in a group by title / year / date added / reading status (panel group card dropdown, group context menu, `group.sort` command); locked groups are blocked by the `group:beforeReorder` interceptor; provides a `groupSort` service.
+  - `duplicate-tabs`: detects duplicate tabs pointing to the same item within a window, offering keep one / move into the same group / keep all (ignore in this window); duplicates in locked groups are skipped with a notice; provides a `duplicates` service.
+  - `batch-open`: batch-open PDFs / notes from selected items or the current collection into a new group; when over the threshold (default 20), shows a confirmation dialog first; shows progress and is cancellable; skips items with no attachments / unsupported / failed to open and summarizes; provides a `batchOpen` service.
+  - `quick-switcher` + `group-hotkeys`: `Ctrl/Cmd+K` command palette to search tabs, groups, commands (optional commands with `palette: true`) and providers registered through the `palette` service (workspaces are integrated); `Alt+1…9` jumps to the corresponding group, `Ctrl+Shift+←/→` switches groups, and both can be toggled in the panel.
+  - `rules`: rules engine. 10 condition fields (collections / tags / item type / author / year / journal / title / tab type / has annotations / reading status), 11 operators (is / is not / contains / does not contain / regex / greater than / less than / in / not in / exists / does not exist), condition groups `all / any` with nested groups + per-condition `not` (API / JSON); rules support priority, enable/disable, target group, actions "auto-group / suggest only"; on new tab appearance (300ms debounce) rules are evaluated and matching auto rules bind (locked groups are intercepted by `group-lock`); the panel form can create rules (multiple conditions + field-adaptive value controls), and the list supports enable/disable / move up/down / delete; commands `rules.create / update / toggle / delete / move / export / import`; provides a `rules` service.
+  - `organize-wizard`: scans ungrouped tabs and gives suggestions by rule priority (dry-run preview, no state changes); the panel allows applying some or all; suggestions for locked groups are skipped with a notice; commands `wizard.preview / wizard.apply`; provides an `organizeWizard` service; depends on `rules` (disabling rules cascades to disable it).
+  - `focus-mode`: focus mode (each window shows only the current group's tabs and pinned tabs, hiding other group tabs and overlay pills / color bands; separate style element `grouptab-focus-<windowId>`, not overriding collapse styles) and project switching (switch from the panel to any workspace: replace mode closes current group tabs then opens, or append mode keeps current tabs; after switching, automatically focuses the new group); group card focus button, group context menu, `focus.enter / exit / toggle / switchWorkspace` commands; provides a `focusMode` service.
+  - `group-notes`: binds a Zotero note to a group as a project homepage (`ext['group-notes']`); supports binding the current note tab, creating a new project note (written to the Zotero note library and bound), opening the note (reusing an open note tab or opening a new tab and selecting it), unbinding; displayed in the group card (sidebar); deleting a group only removes the binding, not the note; commands `groupNotes.bind / create / unbind / open`; provides a `groupNotes` service.
+  - `collection-sync`: associates groups with Zotero collections (`ext['collection-sync']`); opening an item tab that belongs to an associated collection automatically files it into the corresponding group (locked groups skipped); writing from a group to a collection only happens after user confirmation (create a collection or add items to an associated collection; the adapter runs in a database transaction and rolls back on failure; collections are unchanged without confirmation); group card has "Link current collection / Create collection / Write to collection / Unlink" and a confirmation dialog; commands `collectionSync.link / unlink / list / pushGroup`; provides a `collectionSync` service.
+- **Ports and core extensions**: `TabPort.openTab` (opens a reader / note tab for an item and waits for the new tab), read-only `ItemPort` / `ZoteroItemAdapter` and `LibraryPort` / `ZoteroLibraryAdapter` (current selection, current collection, resolution of items to openable PDFs / notes), `ItemPort.getFacts` (item type / author / year / journal / tags / collections / has annotations, for rules and future features), `LibraryPort` extensions (collection info / top-level item resolution / create collection and add items in a transaction / create Zotero notes), `EventBus.emitAsync` (serially awaits observers, used for pre-shutdown snapshots and cleanup markers on `app:shutdown`), generic in-window selection dialog `ui/modal.ts`, core-level `PaletteRegistry` (`palette` service, features can register search providers), `GroupService.reorderGroupMembers` + `group:beforeReorder` (`group-lock` intercepts synchronously), `CommandContribution.palette` flag.
+- **UI (2026-12-22 UI polish)**:
+  - **Sidebar redesigned as a vertical tab bar**: collapsible group cards (collapse state synced with `group-collapse`, collapsed shows only the title row), tab rows (type icon / title / reading status dot / close on hover), ungrouped and pinned sections, search filter, empty state, drag-to-group and drag-reorder within a group, multi-select highlighting; `Ctrl/Shift` multi-select native tabs and sidebar rows, showing a multi-select action bar (add-to-group dropdown, new group, remove, close, clear).
+  - **Settings moved into Zotero Settings**: new `settings-pane` module registers a settings pane; the sidebar no longer stacks module toggles and config forms; unbound / unlinked states for group-level features (project notes, collection sync, sorting) no longer take up the sidebar; actions are in the group context menu and bound / linked states show as compact rows.
+  - **Hub**: interactive panels for workspaces, reading queue, rules, organize wizard, focus mode, batch open, duplicate tabs, recovery center, diagnostics, etc. moved into a modal Hub (`hub.panels` slot, open window: new features can register their own tabs), keeping the sidebar focused.
+  - **Hover preview**: hovering a sidebar tab or native tab bar shows a preview card (title, type, group, author / year / journal, tags, reading status), toggleable in settings; data fetched through read-only ports and services, cached 60s.
+  - **Visuals and interactions (second polish round, Chrome style)**: native group tabs are filled directly with the group color (86% blend when unselected / full color + contrasting text when selected, no more semi-transparent color bands); group pills are solid rounded pills, width adapting to the name, with a 132px placeholder when collapsed; **a single click anywhere on the pill collapses / expands** (removed the separate inner arrow button, no more double-click needed); sidebar group titles get an always-visible "⋯" menu button, group cards have a subtle group-color background; keep it clean when group-level features are not enabled.
+  - **Live hover preview**: preview cards show a **live thumbnail** of the tab content (reader `<browser>` / note editor `<iframe>`, captured via `browsingContext.currentWindowGlobal.drawSnapshot`, refreshed about every 0.9s, 60s item metadata cache), with the full title wrapped (no longer truncated), author, year / journal, tags, group and reading status; while a preview is shown, Zotero's native tab title tooltip and sidebar tab title are automatically hidden to avoid duplicate information; still toggleable in settings.
+  - **Native tab context menu fixes and enhancements**: fixed the "Add to group" submenu not opening at all under real mouse hover / click (root cause: the empty `<menupopup>` created by MenuManager does not open in Firefox, and Fluent `data-l10n-id` on dynamic `<menu>` elements interferes with the submenu; the adapter prefills native submenu items after `updateMenuPopup` and uses `data-gt-menu-id` + pre-translated label); submenu follows Chrome order, listing "New group…" before groups; the current group is clickable (focus group), locked groups disabled; added "Collapse / expand group", "Focus group", "Close N selected tabs" menu items, applied in batch for multi-select; real mouse clicks verified `group.create` / `group.unbindTab` audit writes.
+  - **Third polish round (2026-12-22, fixes from real-device feedback)**:
+    - **Icons no longer depend on external PNGs**: brand icons are embedded in the script as base64 data URLs (`src/ui/brand.ts`); the sidebar header, Hub title and Zotero settings pane navigation icons all use embedded icons, fixing blank / incomplete icons.
+    - **Settings pane fully inlined**: `settings-pane` registers XHTML / CSS / script as data URLs with `Zotero.PreferencePanes` (at build time the compiled script text is injected via `virtual:pane-assets`), no longer depending on whether extra resource files inside the XPI can be read from the jar; exception fallbacks at the settings script top level and during render prevent `loadSubScript` errors from leaving the previous plugin's content showing when clicking Group Tab.
+    - **Sidebar collapse deduplication and single click**: the collapsed group's "N tabs hidden" hint no longer has a second triangle arrow (plain text, still clickable to expand); clicking the group title and the whole header row collapses / expands (Chrome style; double-clicking the title still renames); when collapsed, group extra rows (project notes / collection / reading progress) are hidden.
+    - **Fix for the "needs a double click" root cause**: collapse toggling always reads the current collapsed state from live state rather than the stale value captured at render time; `GroupLayer` reuses the pill DOM (not rebuilt on refresh), responds on pointerdown and swallows the following click, and likewise reads live state; rapid toggling between the native pill and the sidebar no longer produces ineffective clicks.
+  - **Performance and details**: full set of inline SVG icons replaces emoji; styles use Zotero theme variables (automatic light/dark adaptation), rewrote sidebar / dialog / Hub / settings pane / preview / command palette styles; multi-select refreshes immediately, sidebar updates incrementally by structural signature (in-place update when only selection changes), and tab bar DOM changes only refresh overlay geometry, avoiding sluggishness and lost input focus from full panel rebuilds; removed sidebar tab title attributes to avoid duplication with previews.
+  - Native tab bar overlay (colored group bands + clickable pills, no nodes inserted into the React tree), plugin-owned context menus (group / tab), Toast.
+- **English and Chinese strings**: `src/locale/messages.ts` and `addon/locale/{en-US,zh-CN}/grouptab.ftl` (397 entries, with sync unit tests).
+- **Icons**: replaced with the new Group Tab icon (48px / 96px).
+- **Tests**: core, state store, command bus, feature modules (end-to-end flows based on in-memory fake `TabPort` / `ItemPort` / `LibraryPort` / `FakeMenuManager`), rule evaluation and organize wizard, focus mode / project notes / collection sync, multi-select and batch lock interception, `SelectionStore`, `PreferencesBridge`, FTL sync unit tests — 59 in total (11 files); real-machine smoke self-check (hidden pref `extensions.grouptab.m1.selfTest`, 34 steps, including pill click collapse, title / hint click collapse, no second arrow, embedded icon rendering, settings pane data URL loading, live preview thumbnails (note + PDF reader), group menu, real right-click submenu commands).
 
 ### Changed
 
-- 版本号升至 `0.1.0`；`bootstrap.js` 改为加载新的内核入口 `Zotero.GroupTab`。
-- `TabPort.hideTabs` 支持多个占位标签，标签类型解析改为按 `-` 分割首段（兼容 `note-loading` 等加载态）。
-- 撤销关闭改为单次 `Zotero_Tabs.undoClose()` 后轮询等待全部标签恢复（与 Zotero 历史条目语义一致）。
-- `GroupService.bindTab` 在移出旧分组前先触发 `tab:beforeBind` 拦截，避免移入锁定分组时先把标签从原分组解绑；新增 `bindTabs` / `unbindTabs` 批量操作与 `group.create {tabIds}`，锁定分组时整体拦截、不产生部分修改。
-- `ZoteroPreferencePaneAdapter`（`preferencePane` 服务）与 `PreferencesBridge`（`preferences` 服务 / `Zotero.GroupTab.preferences`）；`SelectionStore` 作为内核 `selection` 服务；`SlotId` 新增 `hub.panels`（贡献可带 `title` / `icon`）；`UiContext` 新增 `openHub` / `openSettings`。
-- 构建产出第二个入口 `addon/content/preferences.js`（设置窗格脚本），XPI 现含 11 个文件（`content/preferences.{xhtml,css,js}`）。构建脚本先编译设置脚本，再通过 `virtual:pane-assets` 把 XHTML / CSS / 脚本文本注入主包；`settings-pane` 用 data URL 注册窗格与内嵌导航图标。
+- Version bumped to `0.1.0`; `bootstrap.js` now loads the new core entry `Zotero.GroupTab`.
+- `TabPort.hideTabs` supports multiple placeholder tabs; tab type parsing now splits on `-` and takes the first segment (compatible with loading states such as `note-loading`).
+- Undo close now calls `Zotero_Tabs.undoClose()` once and then polls until all tabs are restored (consistent with Zotero history entry semantics).
+- `GroupService.bindTab` triggers the `tab:beforeBind` interception before removing the tab from its old group, avoiding unbinding the tab from the original group first when moving it into a locked group; added `bindTabs` / `unbindTabs` batch operations and `group.create {tabIds}`, blocked as a whole for locked groups with no partial changes.
+- `ZoteroPreferencePaneAdapter` (`preferencePane` service) and `PreferencesBridge` (`preferences` service / `Zotero.GroupTab.preferences`); `SelectionStore` as the core `selection` service; `SlotId` adds `hub.panels` (contributions may carry `title` / `icon`); `UiContext` adds `openHub` / `openSettings`.
+- Build outputs a second entry `addon/content/preferences.js` (settings pane script); the XPI now contains 11 files (`content/preferences.{xhtml,css,js}`). The build script compiles the settings script first, then injects XHTML / CSS / script text into the main bundle via `virtual:pane-assets`; `settings-pane` registers the pane and embedded navigation icons using data URLs.
 
 ### Fixed
 
-- 折叠胶囊在窗口失焦 / 后台时因 `requestAnimationFrame` 被节流而不刷新：刷新改为 rAF 与定时器竞速。
-- 标签在加载态（如 `note-loading`）被误判为 library 类型，导致撤销后无法重新绑定。
-- 主窗口为 XHTML 文档，`element.tagName` 为小写：旧侧边栏用大写 `INPUT / TEXTAREA / SELECT` 判断编辑态，导致每次刷新都重建面板、输入框失焦；已改为忽略大小写判断，并配合结构签名差量更新消除操作迟缓。
-- 工具中心里的 `<details>` 面板在 XHTML 文档下因大小写判断未展开而显示空白；已统一按小写 `tagName` 处理并显式写入 `open` 属性。
-- 多选操作条按钮读取渲染时的选中集合，快速操作可能用到过期选择；改为点击时读取最新选择，且选择变化即时刷新界面。
-- 折叠切换处理器捕获渲染时的 `collapsed`，当侧边栏异步刷新尚未完成时点击会发出无效切换（原生胶囊与侧边栏交叉快速点击时表现为「要点两次」）；改为每次点击读取实时状态，`GroupLayer` 复用胶囊 DOM 并在 pointerdown 响应。
-- 设置窗格若 XPI 内资源文件读取失败会使 Zotero `_loadPane` 拒绝、停留在上一个插件窗格；现改为 data URL 内联全部窗格资源并加脚本异常兜底。
+- The collapsed pill did not refresh when the window was unfocused / in the background because `requestAnimationFrame` was throttled: refresh now races rAF against a timer.
+- Tabs in a loading state (e.g. `note-loading`) were misclassified as the library type, so they could not be rebound after undo.
+- The main window is an XHTML document where `element.tagName` is lowercase: the old sidebar used uppercase `INPUT / TEXTAREA / SELECT` to detect edit state, causing the panel to rebuild on every refresh and inputs to lose focus; now case-insensitive, combined with structural-signature incremental updates to eliminate sluggish operations.
+- `<details>` panels in the Hub rendered blank in XHTML documents because the case-sensitive check did not expand them; now handled uniformly with lowercase `tagName` and the `open` attribute is set explicitly.
+- Multi-select action bar buttons read the selection captured at render time, so quick operations could use a stale selection; now they read the latest selection on click, and selection changes refresh the UI immediately.
+- The collapse toggle handler captured `collapsed` at render time, so clicking while an async sidebar refresh had not finished issued an ineffective toggle (appearing as "need to click twice" when rapidly switching between native pill and sidebar); now each click reads live state, and `GroupLayer` reuses the pill DOM and responds on pointerdown.
+- If reading resource files inside the XPI failed, Zotero's `_loadPane` rejected the settings pane and stayed on the previous plugin's pane; now all pane resources are inlined as data URLs with script exception fallbacks.
 
 ### Notes
 
-- 在隔离 profile 通过 Zotero **9.0.3** 与 **10.0.11** 实机冒烟：34 项步骤全部通过（面板 / 覆盖层挂载、分组标签直接着色且无叠加色带、工具中心 9 个页签与内容渲染、真实 Zotero 设置窗口中的 Group Tab 窗格渲染（4 个区块 / 23 个开关 / 3 个下拉）、侧边栏与原生标签悬停预览（含实时缩略图 340×263、原生 tooltip 抑制与恢复、开关）、原生标签 Shift/Ctrl 多选与多选操作条（新建分组 / 加入分组）、胶囊单击折叠 / 展开、侧边栏同步折叠、分组「⋯」菜单 17 项、建组与入组、真实原生标签右键菜单与子菜单命令（新建分组、真实鼠标点击验证）、原生折叠与展开、锁定拦截、整组关闭、撤销恢复、阅读队列、工作区保存 / 替换打开 / 追加 / 导出导入、快照与历史恢复、分组排序、重复标签检测与保留一个、选中条目批量打开、快捷键与命令面板、规则与向导、专注模式与工作区切换、课题笔记、收藏夹关联 / 确认后写入与创建收藏夹、模块停用 / 重启用、诊断导出、状态落盘、退出前快照与清理标记），日志无 warn/error，路径已脱敏；并在隔离 profile 中人工截图确认侧边栏、工具中心、设置窗格、分组着色标签、实时预览与真实右键子菜单外观。
-- M4（公开扩展 API、同步适配器、共享工作区、Zotero 7 兼容层与 AI 参考扩展）按用户 2026-12-22 决定**暂缓**，先完成 UI 打磨；M4 仍然要做，作为下一步。
-- 仍未做：多窗口 / 禁用卸载 / 深浅主题的 GUI 手工确认。
+- Real-machine smoke tests in isolated profiles with Zotero **9.0.3** and **10.0.11**: all 34 steps passed (panel / overlay mounting, group tabs directly colored with no overlaid color bands, Hub 9 tabs and content rendering, Group Tab pane rendering in the real Zotero settings window (4 sections / 23 toggles / 3 dropdowns), sidebar and native tab hover previews (including live thumbnails 340×263, native tooltip suppression and restoration, toggle), native tab Shift/Ctrl multi-select and multi-select action bar (new group / add to group), pill click collapse / expand, sidebar synced collapse, group "⋯" menu 17 items, group creation and adding to group, real native tab context menu and submenu commands (new group, verified with real mouse clicks), native collapse and expand, lock interception, close group, undo restore, reading queue, workspace save / replace open / append / export import, snapshot and history restore, group sort, duplicate tab detection and keep one, batch open selected items, hotkeys and command palette, rules and wizard, focus mode and workspace switching, project notes, collection association / write after confirmation and create collection, module disable / re-enable, diagnostics export, state persistence, pre-exit snapshot and cleanup markers), no warn/error in logs, paths redacted; and manually confirmed via screenshots in an isolated profile the appearance of the sidebar, Hub, settings pane, colored group tabs, live preview and real right-click submenu.
+- M4 (public extension API, sync adapter, shared workspaces, Zotero 7 compatibility layer and AI reference extension) was **deferred** by the user's 2026-12-22 decision to finish UI polish first; M4 is still planned as the next step.
+- Not yet done: manual GUI confirmation of multi-window / disable-uninstall / light and dark themes.
 
 ## [Unreleased]
 
 ### Added
 
-- M0 技术验证骨架：TypeScript + esbuild 构建、bootstrapped `addon/`（manifest、bootstrap、prefs、图标）、带脱敏的 NDJSON 文件日志、只读探测 `Zotero_Tabs` 与标签栏 DOM 并写入 `<数据目录>/group-tab/m0-probe.json`。
-- 日志格式 / 脱敏与探测摘要单测；`npm run check` 与 `npm run pack`（生成 XPI）。
-- 项目规划与架构讨论稿（2026-12-21）：产品计划、整体架构、扩展模型、路线图与 ADR、开发日志。
-- 确立 Feature 模块契约、贡献点 / UI 插槽 / 事件钩子三类扩展机制与三层日志方案。
-- 新增中文 README（`README.zh-CN.md`）；`README.md` 改为英文主文档并索引到中文文档。
-- 新增 `LICENSE`（GPL-3.0 完整文本）。
+- M0 technical validation skeleton: TypeScript + esbuild build, bootstrapped `addon/` (manifest, bootstrap, prefs, icons), redacted NDJSON file logs, read-only probing of `Zotero_Tabs` and the tab bar DOM written to `<data directory>/group-tab/m0-probe.json`.
+- Unit tests for log format / redaction and probe summaries; `npm run check` and `npm run pack` (produces the XPI).
+- Project planning and architecture discussion drafts (2026-12-21): product plan, overall architecture, extension model, roadmap and ADRs, development log.
+- Established the Feature module contract, the three extension mechanisms (contribution points / UI slots / event hooks) and the three-layer logging design.
+- Added a Chinese README (`README.zh-CN.md`); `README.md` becomes the English primary document and indexes the Chinese document.
+- Added `LICENSE` (full GPL-3.0 text).
 
 ### Changed
 
-- 首批目标版本改为 **Zotero 9.0 + 10.0.x**；Zotero 7 后期通过兼容层逐步放宽。
-- 折叠改为独立可选功能模块 `group-collapse`，支持 native / panel / auto / off 四种模式，可整体关闭；**默认 `auto` 自动降级**。
-- 明确 v1 只做本地存储 + 导入导出；发布路线为先 GitHub、稳定后插件市场；仓库许可证为 **GPL-3.0**。
-- 功能扩展（2026-12-21 商讨确认）：M1 锁定分组；M2 阅读队列与状态、批量打开文献、重复标签整理、组内自动排序、恢复中心、组号快捷键；M3 一键整理向导、课题切换 / 专注模式、分组课题笔记、收藏夹双向联动；M4 后 AI 辅助整理作为第三方参考扩展。
-- 分组面板停靠位置确认：可配置左侧 / 右侧 / 底部，默认右侧。
+- Initial target versions changed to **Zotero 9.0 + 10.0.x**; Zotero 7 may be relaxed later through a compatibility layer.
+- Collapse became a separate optional feature module `group-collapse`, supporting four modes native / panel / auto / off, and can be disabled entirely; **the default `auto` degrades automatically**.
+- Clarified that v1 is local storage only + import/export; release route is GitHub first, plugin market after stabilization; repository license is **GPL-3.0**.
+- Feature extensions (discussed and confirmed 2026-12-21): M1 lock groups; M2 reading queue and status, batch-open literature, duplicate tab cleanup, automatic sorting within groups, recovery center, group-number hotkeys; M3 one-click organize wizard, project switching / focus mode, project notes for groups, bidirectional collection sync; M4 AI-assisted organizing as a third-party reference extension.
+- Group panel docking position confirmed: configurable left / right / bottom, default right.
 
 ### Notes
 
-- M0 骨架已可构建与打包，并在隔离 profile 通过 Zotero **9.0.3 / 10.0.8 / 10.0.11** 实机验证（日志落盘、探测、`tab.data` 跨重启、CSS 折叠隐藏、徽标清理）；尚未发布可安装的正式版本。
-- 实机确认：标签栏稳定属性为 `data-id`（非 `data-tab-id`）；首标签在 `.pinned-tabs` 中有一份隐藏克隆；`Zotero_Tabs.windowID` 与 `setPinned / unpin` 等 API 在当前 9/10 中不存在，适配器需按能力探测降级。
+- The M0 skeleton can be built and packaged, and was verified in isolated profiles on real Zotero **9.0.3 / 10.0.8 / 10.0.11** (log persistence, probing, `tab.data` across restarts, CSS collapse hiding, badge cleanup); no installable official release has been published yet.
+- Real-device confirmation: the stable tab bar attribute is `data-id` (not `data-tab-id`); the first tab has a hidden clone in `.pinned-tabs`; APIs such as `Zotero_Tabs.windowID` and `setPinned / unpin` do not exist in current 9/10, so adapters must degrade based on capability detection.

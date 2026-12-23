@@ -10,7 +10,7 @@ import type { ItemPort, TabPort } from "../../core/ports";
 import type { GroupsService } from "../groups-core/types";
 import type { StateStore } from "../../kernel/state-store";
 import type { EventBus } from "../../kernel/event-bus";
-import { openChoiceModal } from "../../ui/modal";
+import { openChoiceModal, openTextModal } from "../../ui/modal";
 import { createIcon } from "../../ui/icons";
 import { GROUP_COLOR_HEX } from "../../core/domain/types";
 import {
@@ -77,7 +77,8 @@ const commands: CommandContribution[] = [
       if (!windowId || !groupId) {
         throw new Error("windowId and groupId are required");
       }
-      const result = await requireService().archive(windowId, groupId);
+      const note = typeof args?.note === "string" ? args.note : undefined;
+      const result = await requireService().archive(windowId, groupId, note);
       toast(
         ctx,
         ctx.l10n.t("grouptab-archive-done", { name: result.name, count: result.archivedTabs }),
@@ -119,6 +120,28 @@ const commands: CommandContribution[] = [
       return result;
     },
   },
+  {
+    id: "group.archiveNote",
+    title: "grouptab-archive-note",
+    async run(args, ctx) {
+      const archiveId = String(args?.archiveId ?? "");
+      if (!archiveId) {
+        throw new Error("archiveId is required");
+      }
+      const updated = await requireService().setNote(archiveId, String(args?.note ?? ""));
+      toast(ctx, ctx.l10n.t("grouptab-archive-note-saved"));
+      return { archiveId: updated.id, note: updated.note ?? "" };
+    },
+  },
+  {
+    id: "groupArchive.open",
+    title: "grouptab-archive-open",
+    palette: true,
+    async run(_args, ctx) {
+      ctx.services.tryGet<UiContext>("ui")?.openHub?.("group-archive");
+      return true;
+    },
+  },
 ];
 
 const menus: MenuContribution[] = [
@@ -154,14 +177,31 @@ const slots: SlotContribution[] = [
       details.appendChild(summary);
 
       const body = el(doc, "div", "gt-details-body");
+      const search = doc.createElement("input");
+      search.type = "search";
+      search.className = "gt-archive-search";
+      search.placeholder = l10n.t("grouptab-archive-search");
+      body.appendChild(search);
       if (!records.length) {
         body.appendChild(el(doc, "div", "gt-empty", l10n.t("grouptab-archive-empty")));
       }
+      const rows: HTMLElement[] = [];
 
       for (const record of records) {
         const row = el(doc, "div", "gt-archive-row");
         row.setAttribute("data-archive-id", record.id);
-        row.setAttribute("data-gt-search", `${record.group.name} ${record.group.id}`.toLowerCase());
+        row.setAttribute(
+          "data-gt-search",
+          [
+            record.group.name,
+            record.group.id,
+            record.note ?? "",
+            ...record.members.map((member) => member.title),
+          ]
+            .join(" ")
+            .toLowerCase(),
+        );
+        rows.push(row);
 
         const dot = el(doc, "span", "gt-archive-dot");
         dot.style.background = GROUP_COLOR_HEX[record.group.color] ?? "#3b73d9";
@@ -184,6 +224,9 @@ const slots: SlotContribution[] = [
             `${l10n.t("grouptab-archive-members", { count: record.members.length })} · ${dateLabel}`,
           ),
         );
+        if (record.note) {
+          info.appendChild(el(doc, "div", "gt-archive-note", record.note));
+        }
         if (record.members.length) {
           const preview = record.members
             .slice(0, 3)
@@ -197,6 +240,34 @@ const slots: SlotContribution[] = [
         row.appendChild(info);
 
         const actions = el(doc, "div", "gt-archive-actions");
+        actions.appendChild(
+          button(
+            doc,
+            "gt-btn gt-archive-note-btn",
+            l10n.t(record.note ? "grouptab-archive-note-edit" : "grouptab-archive-note-add"),
+            () => {
+              const win = doc.defaultView;
+              if (!win) {
+                return;
+              }
+              void openTextModal(win, {
+                title: l10n.t("grouptab-archive-note-title"),
+                message: l10n.t("grouptab-archive-note-message"),
+                initialValue: record.note ?? "",
+                placeholder: l10n.t("grouptab-archive-note-placeholder"),
+                confirmLabel: l10n.t("grouptab-action-save"),
+                cancelLabel: l10n.t("grouptab-action-cancel"),
+              }).then((value) => {
+                if (value === null) {
+                  return;
+                }
+                void Promise.resolve(
+                  ctx.execute("group.archiveNote", { archiveId: record.id, note: value }),
+                ).then(() => ctx.refresh?.());
+              });
+            },
+          ),
+        );
         actions.appendChild(
           button(
             doc,
@@ -245,6 +316,28 @@ const slots: SlotContribution[] = [
         row.appendChild(actions);
         body.appendChild(row);
       }
+
+      const noMatches = el(
+        doc,
+        "div",
+        "gt-empty gt-archive-no-matches",
+        l10n.t("grouptab-archive-no-matches"),
+      );
+      noMatches.hidden = true;
+      body.appendChild(noMatches);
+      search.addEventListener("input", () => {
+        const query = search.value.trim().toLowerCase();
+        let visible = 0;
+        for (const row of rows) {
+          const haystack = row.getAttribute("data-gt-search") ?? "";
+          const match = !query || haystack.includes(query);
+          row.hidden = !match;
+          if (match) {
+            visible += 1;
+          }
+        }
+        noMatches.hidden = visible > 0 || !query;
+      });
 
       const hint = el(doc, "div", "gt-archive-hint", l10n.t("grouptab-archive-hint"));
       body.appendChild(hint);

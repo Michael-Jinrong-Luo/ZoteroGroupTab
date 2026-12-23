@@ -79,15 +79,19 @@ The first M4 sync transport is a user-chosen directory; WebDAV or a hosted servi
 - Kernel: `registry` (commands / menus / slots / settingsSections), `eventBus`, `serviceContainer`, `stateStore` namespaces.
 - UI: `hub.panels`, `tabbar.groupChip.after`, `panel.group.after`, `statusbar.items`, `prefs.sections` slots; runtime menus via `ContextMenuController.openActions`; text/choice modals via `ui/modal`.
 - Feature services: `groups`, `collapse`, `workspaces`, `groupArchive`, `workspaceSync`, `palette`, `ui`, `publicApi`.
-- Events: `group:beforeArchive` / `group:archived` / `group:unarchived`, `workspace-sync:completed` / `workspace-sync:resolved`, plus the existing `group:*`, `tab:*`, `command:executed` and `app:ready` hooks.
+- Archive & onboarding windows: `group.archiveNote` (`{archiveId, note}`), `groupArchive.open` (palette), the `help-onboarding` feature (`help.openGuide`, `help.showWelcome`, `hub.panels` guide slot), `group:archiveNoteUpdated`; read-only shared workspaces via `workspace.exportShared` / `workspace.importShared` and events `workspace:shared_exported` / `workspace:shared_imported`.
+- Events: `group:beforeArchive` / `group:archived` / `group:unarchived` / `group:archiveNoteUpdated`, `workspace-sync:completed` / `workspace-sync:resolved`, plus the existing `group:*`, `tab:*`, `command:executed` and `app:ready` hooks.
 - Third-party growth is through `Zotero.GroupTab.api` only.
 
 ## 5. Supported Zotero versions and remaining scope
 
 - **Supported and tested: Zotero 9.x / 10.x only** (9.0.3 and 10.0.11; `strict_min_version: "9.0"`, `strict_max_version: "10.0.*"`). Capability probes (`MenuManager`, FTL, native tab hiding, undo-close) remain, and features skip native-only surfaces when a capability is absent.
 - **Zotero 7 is explicitly out of scope** (user decision, 2026-12-22). No legacy menu / old FTL / tab-capability compatibility layer is planned; do not file Zotero 7 issues.
-- Read-only shared workspace export/import (M4) is not part of this pass; the existing workspace JSON export/import plus directory sync are available. Hosted link sharing is out of scope (would be a separate server project).
+- **Read-only shared workspaces**: `workspace.exportShared` writes a JSON package with `kind: "grouptab-shared-workspace"`, `formatVersion: 1`, `readOnly: true`; `workspace.importShared` (and generic import of such a package) creates a workspace marked read-only. Read-only workspaces can be opened, exported and deleted locally, but update-from-window and rename are rejected. The workspaces hub panel has *Export shared* / *Import shared* buttons and a *Read-only* badge.
+- **Archive enhancements**: optional archive notes (`group.archiveNote`), archive search by group name / member title / note, and the `groupArchive.open` palette command.
+- **Guide & onboarding**: the `help-onboarding` feature shows a welcome dialog once per profile (skipped during the smoke self-test), adds a **Guide** tab to the tools hub with basics, shortcuts and tool links, and exposes `help.openGuide` / `help.showWelcome`.
+- Hosted link sharing is out of scope (would be a separate server project).
 
 ## 6. Versioning
 
-`Zotero.GroupTab.api.apiVersion` is `1`. Additive methods keep the version; removing or changing the meaning of a documented method/field bumps it. The core version is independent (currently 0.2.1).
+`Zotero.GroupTab.api.apiVersion` is `1`. Additive methods keep the version; removing or changing the meaning of a documented method/field bumps it. The core version is independent (currently 0.3.2).

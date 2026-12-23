@@ -18,6 +18,7 @@ import {
 import { BRAND_ICON_DATA_URL } from "../brand";
 import { createIcon } from "../icons";
 import { renderSlot, type RenderedSlot } from "../slots";
+import { observeSpaceKey, type SpaceKeyState } from "../space-key-state";
 
 export interface GroupPanelDeps {
   win: Window;
@@ -77,6 +78,7 @@ interface DragState {
 export class GroupPanel {
   private readonly deps: GroupPanelDeps;
   private readonly doc: Document;
+  private readonly spaceKey: SpaceKeyState;
   private readonly root: HTMLElement;
   private readonly headerEl: HTMLElement;
   private readonly searchRow: HTMLElement;
@@ -109,6 +111,7 @@ export class GroupPanel {
   constructor(deps: GroupPanelDeps) {
     this.deps = deps;
     this.doc = deps.win.document;
+    this.spaceKey = observeSpaceKey(deps.win);
     this.root = this.doc.createElement("div");
     this.root.id = "grouptab-panel";
     this.root.className = "gt-panel";
@@ -250,6 +253,7 @@ export class GroupPanel {
   }
 
   dispose(): void {
+    this.spaceKey.dispose();
     if (this.toastTimer !== undefined) {
       clearTimeout(this.toastTimer);
     }
@@ -1200,6 +1204,12 @@ export class GroupPanel {
     // would otherwise send a stale/no-op toggle and feel like a dead click.
     const live = this.deps.groups.getGroup(group.id)?.collapsed ?? group.collapsed;
     if (this.commandAvailable("group.toggleCollapse")) {
+      if (live && this.spaceKey.isHeld() && this.commandAvailable("group.expandSolo")) {
+        // Space + click on a collapsed group expands only that group.
+        await this.exec("group.expandSolo", { groupId: group.id });
+        this.forceRender();
+        return;
+      }
       await this.exec("group.toggleCollapse", { groupId: group.id, collapsed: !live });
       this.forceRender();
       return;

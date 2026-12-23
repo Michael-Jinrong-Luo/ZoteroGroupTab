@@ -447,7 +447,7 @@ export class M0Runtime {
     const badge = win.document.createElement("div");
     badge.id = BADGE_ID;
     badge.textContent = "Group Tab M0";
-    badge.title = "Group Tab M0 技术验证：点击导出探测报告";
+    badge.title = "Group Tab M0 technical probe: click to export the probe report";
     badge.style.cssText = [
       "position:fixed",
       "right:14px",
@@ -469,12 +469,12 @@ export class M0Runtime {
       if (this.probeInFlight) {
         return;
       }
-      badge.textContent = "探测中…";
+    badge.textContent = "Probing…";
       void this.runProbe(win, "manual").then((ok) => {
         if (!badge.isConnected) {
           return;
         }
-        badge.textContent = ok ? "探测已导出 ✓" : "探测失败，见日志";
+    badge.textContent = ok ? "Probe exported ✓" : "Probe failed; see logs";
         const resetTimer = setTimeout(() => {
           this.timers.delete(resetTimer);
           if (badge.isConnected) {

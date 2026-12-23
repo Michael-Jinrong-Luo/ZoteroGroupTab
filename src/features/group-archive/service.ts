@@ -33,6 +33,8 @@ export interface ArchivedGroup {
   members: ArchivedMember[];
   archivedAt: number;
   sourceWindowId?: WindowId;
+  /** Optional note added while archiving (why it was archived, what to revisit...). */
+  note?: string;
 }
 
 export interface GroupArchiveData {
@@ -114,7 +116,7 @@ export class GroupArchiveService {
     return this.deps.storage.get().items.length;
   }
 
-  async archive(windowId: WindowId, groupId: string): Promise<ArchiveGroupResult> {
+  async archive(windowId: WindowId, groupId: string, note?: string): Promise<ArchiveGroupResult> {
     const state = this.deps.stateStore.peek();
     const group = state.core.groups[groupId];
     if (!group) {
@@ -157,6 +159,7 @@ export class GroupArchiveService {
       members,
       archivedAt: this.now(),
       ...(windowId ? { sourceWindowId: windowId } : {}),
+      ...(typeof note === "string" && note.trim() ? { note: note.trim() } : {}),
     };
     // Persist the record first: even if closing tabs fails part-way, the group
     // and its member descriptors are already safe in the archive.
@@ -315,6 +318,36 @@ export class GroupArchiveService {
       missing,
     });
     return { archiveId, groupId: created.id, name: created.name, opened, missing };
+  }
+
+  async setNote(archiveId: string, note: string): Promise<ArchivedGroup> {
+    const existing = this.get(archiveId);
+    if (!existing) {
+      throw new Error("Archive entry not found");
+    }
+    const trimmed = String(note ?? "").trim();
+    await this.deps.storage.update((draft) => {
+      const record = draft.items.find((item) => item.id === archiveId);
+      if (!record) {
+        return;
+      }
+      if (trimmed) {
+        record.note = trimmed;
+      } else {
+        delete record.note;
+      }
+    });
+    const updated = this.get(archiveId) ?? existing;
+    this.deps.logger.info("archive.note_updated", "Archive note updated", {
+      archiveId,
+      hasNote: Boolean(trimmed),
+    });
+    await this.deps.events.emit("group:archiveNoteUpdated", {
+      archiveId,
+      groupId: existing.group.id,
+      hasNote: Boolean(trimmed),
+    });
+    return updated;
   }
 
   async remove(archiveId: string): Promise<{ archiveId: string; groupId: string; name: string }> {

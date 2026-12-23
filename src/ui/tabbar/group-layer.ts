@@ -10,6 +10,7 @@ import {
 import { createIcon } from "../icons";
 import { renderSlot, type RenderedSlot } from "../slots";
 import type { MenuActionItem } from "../context-menu/context-menu";
+import { observeSpaceKey, type SpaceKeyState } from "../space-key-state";
 
 const CHIP_HEIGHT = 22;
 const CHIP_MIN_WIDTH = 44;
@@ -129,6 +130,7 @@ export class GroupLayer {
   private readonly deps: GroupLayerDeps;
   private readonly doc: Document;
   private readonly root: HTMLElement;
+  private readonly spaceKey: SpaceKeyState;
   private readonly layoutStyle: HTMLStyleElement;
   private readonly reserveStyle: HTMLStyleElement;
   private readonly chips = new Map<string, ChipRecord>();
@@ -136,10 +138,13 @@ export class GroupLayer {
   private overflowGroupIds: string[] = [];
   private current: WindowSnapshot | null = null;
   private lastLayout = "";
+  private arrowSyncTimer: ReturnType<typeof setTimeout> | undefined;
+  private arrowSyncRetries = 0;
 
   constructor(deps: GroupLayerDeps) {
     this.deps = deps;
     this.doc = deps.win.document;
+    this.spaceKey = observeSpaceKey(deps.win);
     this.root = this.doc.createElement("div");
     this.root.id = "grouptab-root";
     this.root.setAttribute("data-gt-owner", "grouptab");
@@ -172,6 +177,16 @@ export class GroupLayer {
       this.hide();
       return;
     }
+    // `.tabs` is the horizontally scrolled viewport between the scroll arrows.
+    // Chips must be placed relative to this strip, not the full container
+    // (which includes the arrow buttons and other title-bar controls).
+    const strip = (container.querySelector(".tabs-wrapper > .tabs") ??
+      container.querySelector(".tabs")) as HTMLElement | null;
+    const stripRect = (strip ?? container).getBoundingClientRect();
+    if (stripRect.width <= 0 || stripRect.height <= 0) {
+      this.hide();
+      return;
+    }
     const collapse = this.deps.getCollapse?.();
 
     // Paint grouped native tabs with their group color directly.
@@ -201,10 +216,12 @@ export class GroupLayer {
       this.layoutStyle.textContent = layout;
     }
 
-    // Measure with chip reservations cleared so positions are independent of
-    // the previous layout (tab widths can flex, so we cannot just subtract a
-    // remembered margin). Reading geometry forces a synchronous reflow.
-    this.reserveStyle.textContent = "";
+    // Measure current tab rects while keeping existing reservations in place.
+    // Clearing reserveStyle here would temporarily shrink scrollWidth and make
+    // the browser clamp scrollLeft to the unreserved maximum, which prevented
+    // the tab-strip scroll arrows from ever scrolling past the first groups.
+    // Relative tab order is unaffected by margins, so the leading member of
+    // each group can still be chosen from these rects.
     const rects = new Map<string, DOMRect>();
     for (const node of Array.from(doc.querySelectorAll(".tabs-wrapper .tab[data-id]"))) {
       const id = node.getAttribute("data-id");
@@ -243,23 +260,16 @@ export class GroupLayer {
         .filter((item): item is { member: TabBinding; rect: DOMRect } =>
           Boolean(item.rect && item.rect.width > 0),
         )
-        // The pill leads the leftmost visible member of the group.
+        // The pill permanently leads the group's first tab in tab-bar order.
         .sort((a, b) => a.rect.left - b.rect.left);
       if (!memberRects.length) {
         continue;
       }
-      // Ignore tabs scrolled fully outside the visible tab strip.
-      const visible = memberRects.filter(
-        (item) =>
-          item.rect.right > containerRect.left + 1 && item.rect.left < containerRect.right - 1,
-      );
-      if (!visible.length) {
-        continue;
-      }
-      const firstEntry = visible[0]!;
-      if (firstEntry.rect.left - CHIP_GAP - width > containerRect.right - 12) {
-        continue;
-      }
+      // Reserve the leading space on the leading tab even when it is scrolled
+      // out of view. Moving the reservation to the "first visible member" made
+      // the tab strip layout jump while scrolling and let the chip land over
+      // the scroll arrows / other title-bar controls.
+      const firstEntry = memberRects[0]!;
       tabbarPending.push({ view, width, firstTabId: firstEntry.member.tabId });
       reserveRules.push(
         `.tabs-wrapper .tab[data-id="${cssAttr(firstEntry.member.tabId)}"] { margin-left: ${width + CHIP_GAP}px !important; }`,
@@ -314,7 +324,10 @@ export class GroupLayer {
 
     // Apply the leading space and then read the post-reservation first-tab
     // geometry so the pill sits exactly in the slack we just opened.
-    this.reserveStyle.textContent = reserveRules.join("\n");
+    const reserveText = reserveRules.join("\n");
+    if (this.reserveStyle.textContent !== reserveText) {
+      this.reserveStyle.textContent = reserveText;
+    }
     for (const pending of tabbarPending) {
       const firstNode = doc.querySelector(
         `.tabs-wrapper .tab[data-id="${cssAttr(pending.firstTabId)}"]`,
@@ -328,7 +341,14 @@ export class GroupLayer {
       }
       const chipX = Math.round(rect.left - CHIP_GAP - pending.width);
       const chipY = Math.round(rect.top + Math.max(1, (rect.height - CHIP_HEIGHT) / 2));
-      if (chipX + pending.width < containerRect.left + 4 || chipX > containerRect.right - 12) {
+      // Only draw a pill that fits completely inside the native scroll strip.
+      // Partially visible pills must never overlap the scroll arrows / titlebar.
+      // Allow 1px because the strip's CSS padding is 1px and the reservation
+      // puts the leading pill at `strip.left + 1`.
+      if (
+        chipX < stripRect.left - 1 ||
+        chipX + pending.width > stripRect.right + 1
+      ) {
         continue;
       }
       computed.push({
@@ -509,9 +529,15 @@ export class GroupLayer {
     }
 
     this.updateOverflow(morePlan);
+    this.syncNativeScrollable();
   }
 
   dispose(): void {
+    if (this.arrowSyncTimer !== undefined) {
+      clearTimeout(this.arrowSyncTimer);
+      this.arrowSyncTimer = undefined;
+    }
+    this.spaceKey.dispose();
     this.clearNodes();
     this.removeOverflow();
     try {
@@ -521,6 +547,49 @@ export class GroupLayer {
     } catch {
       // Ignore.
     }
+  }
+
+  /**
+   * Zotero decides whether to show the native tab-strip scroll arrows from
+   * `.tab-bar-inner-container.scrollable`, refreshed only by React tab updates
+   * and (throttled) window resize events. Our injected leading margins can
+   * make the strip scrollable after that check already ran — for example in a
+   * maximized window where all tabs fit before the group pills are reserved.
+   * Re-run Zotero's own resize handler when its state disagrees with the real
+   * scrollWidth; this adds/removes the arrows exactly as a window resize would.
+   */
+  private syncNativeScrollable(): void {
+    const container = this.doc.getElementById("tab-bar-container") as HTMLElement | null;
+    if (!container) {
+      return;
+    }
+    const inner = container.querySelector(".tab-bar-inner-container") as HTMLElement | null;
+    const strip = (container.querySelector(".tabs-wrapper > .tabs") ??
+      container.querySelector(".tabs")) as HTMLElement | null;
+    if (!inner || !strip) {
+      return;
+    }
+    const scrollable = strip.scrollWidth !== strip.clientWidth;
+    const markedScrollable = inner.classList.contains("scrollable");
+    if (scrollable === markedScrollable) {
+      this.arrowSyncRetries = 0;
+      return;
+    }
+    if (this.arrowSyncTimer !== undefined || this.arrowSyncRetries >= 3) {
+      return;
+    }
+    this.arrowSyncRetries += 1;
+    try {
+      this.deps.win.dispatchEvent(new (this.deps.win as any).Event("resize"));
+    } catch {
+      // Ignore; the next real resize will still refresh Zotero's state.
+    }
+    // Zotero's resize listener is throttled with a 300ms trailing call. Check
+    // once after that has run; retry (bounded) if its state is still stale.
+    this.arrowSyncTimer = setTimeout(() => {
+      this.arrowSyncTimer = undefined;
+      this.syncNativeScrollable();
+    }, 500);
   }
 
   private measureMenubar(): MenubarAnchor | null {
@@ -652,6 +721,18 @@ export class GroupLayer {
     if (canCollapse) {
       const collapsed = this.deps.getGroupCollapsed?.(groupId) ?? view.group.collapsed;
       // One press on the group pill toggles collapse/expand (Chrome-style).
+      if (
+        collapsed &&
+        this.spaceKey.isHeld() &&
+        this.deps.registry.has("commands", "group.expandSolo")
+      ) {
+        // Space + click on a collapsed group expands only that group.
+        void this.deps.execute("group.expandSolo", {
+          windowId: this.deps.windowId,
+          groupId,
+        });
+        return;
+      }
       void this.deps.execute("group.toggleCollapse", {
         windowId: this.deps.windowId,
         groupId,

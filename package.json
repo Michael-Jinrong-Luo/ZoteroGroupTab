@@ -1,9 +1,17 @@
 {
   "name": "grouptab",
-  "version": "0.2.1",
+  "version": "0.3.2",
   "private": true,
   "description": "Tab groups and research workspaces for Zotero",
   "license": "GPL-3.0-only",
+  "homepage": "https://github.com/Michael-Jinrong-Luo/ZoteroGroupTab#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Michael-Jinrong-Luo/ZoteroGroupTab.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Michael-Jinrong-Luo/ZoteroGroupTab/issues"
+  },
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",

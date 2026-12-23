@@ -224,6 +224,54 @@ const commands: CommandContribution[] = [
       return mode;
     },
   },
+  {
+    id: "workspace.exportShared",
+    title: "grouptab-workspace-export-shared",
+    async run(args, ctx) {
+      const ui = ctx.services.tryGet<UiContext>("ui");
+      try {
+        const path = await requireService().exportSharedWorkspace(String(args?.id ?? ""));
+        ui?.toast(ctx.l10n.t("grouptab-workspace-shared-exported", { path }), "info");
+        return { path };
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        ctx.logger.warn("workspace.shared_export_failed", "Shared workspace export failed", {
+          error: reason,
+        });
+        ui?.toast(ctx.l10n.t("grouptab-workspace-shared-export-failed"), "error");
+        throw error;
+      }
+    },
+  },
+  {
+    id: "workspace.importShared",
+    title: "grouptab-workspace-import-shared",
+    async run(args, ctx) {
+      const ui = ctx.services.tryGet<UiContext>("ui");
+      try {
+        const workspace = await requireService().importSharedWorkspace({
+          json: typeof args?.json === "string" ? args.json : undefined,
+          path: typeof args?.path === "string" ? args.path : undefined,
+        });
+        ui?.toast(
+          ctx.l10n.t("grouptab-workspace-shared-imported", { name: workspace.name }),
+          "info",
+        );
+        ui?.refresh();
+        return workspace;
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        ctx.logger.warn("workspace.shared_import_failed", "Shared workspace import failed", {
+          error: reason,
+        });
+        ui?.toast(
+          ctx.l10n.t("grouptab-workspace-shared-import-failed", { reason }),
+          "error",
+        );
+        throw error;
+      }
+    },
+  },
 ];
 
 function readFileText(doc: Document, file: File): Promise<string> {
@@ -253,6 +301,12 @@ function renderWorkspaceRow(
   row.setAttribute("data-workspace-id", workspace.id);
   const main = el(doc, "div", "gt-ws-main");
   const name = el(doc, "div", "gt-ws-name", workspace.name);
+  if (workspace.readOnly) {
+    name.appendChild(doc.createTextNode(" "));
+    name.appendChild(
+      el(doc, "span", "gt-ws-readonly-badge", l10n.t("grouptab-workspace-readonly-badge")),
+    );
+  }
   main.appendChild(name);
   const tabCount = workspace.groups.reduce((sum, group) => sum + group.tabs.length, 0);
   main.appendChild(
@@ -271,6 +325,7 @@ function renderWorkspaceRow(
       void handleOpen(doc, l10n, ctx, workspace);
     }),
   );
+  if (!workspace.readOnly) {
   actions.appendChild(
     button(doc, "gt-btn gt-ws-update", l10n.t("grouptab-workspace-update"), () => {
       void ctx.execute("workspace.update", { id: workspace.id });
@@ -314,10 +369,21 @@ function renderWorkspaceRow(
       input.addEventListener("blur", () => commit(true));
     }),
   );
+  }
   actions.appendChild(
     button(doc, "gt-btn gt-ws-export", l10n.t("grouptab-workspace-export"), () => {
       void ctx.execute("workspace.export", { id: workspace.id });
     }),
+  );
+  actions.appendChild(
+    button(
+      doc,
+      "gt-btn gt-ws-export-shared",
+      l10n.t("grouptab-workspace-export-shared"),
+      () => {
+        void ctx.execute("workspace.exportShared", { id: workspace.id });
+      },
+    ),
   );
   actions.appendChild(
     button(doc, "gt-btn gt-danger gt-ws-delete", l10n.t("grouptab-workspace-delete"), () => {
@@ -442,6 +508,40 @@ const slots: SlotContribution[] = [
         button(doc, "gt-btn gt-ws-import", l10n.t("grouptab-workspace-import"), () => {
           fileInput.click();
         }),
+      );
+      const sharedFileInput = doc.createElement("input");
+      sharedFileInput.type = "file";
+      sharedFileInput.accept = ".json,application/json";
+      sharedFileInput.className = "gt-ws-import-shared-file";
+      sharedFileInput.style.display = "none";
+      sharedFileInput.addEventListener("change", () => {
+        const file = sharedFileInput.files?.[0];
+        if (!file) {
+          return;
+        }
+        void readFileText(doc, file)
+          .then((text) => ctx.execute("workspace.importShared", { json: text }))
+          .catch((error) => {
+            logRef?.warn("workspace.shared_import_read_failed", String(error));
+            uiRef?.toast(
+              l10n.t("grouptab-workspace-shared-import-failed", { reason: String(error) }),
+              "error",
+            );
+          })
+          .finally(() => {
+            sharedFileInput.value = "";
+          });
+      });
+      form.appendChild(sharedFileInput);
+      form.appendChild(
+        button(
+          doc,
+          "gt-btn gt-ws-import-shared",
+          l10n.t("grouptab-workspace-import-shared"),
+          () => {
+            sharedFileInput.click();
+          },
+        ),
       );
       body.appendChild(form);
 

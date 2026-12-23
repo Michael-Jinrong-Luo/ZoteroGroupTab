@@ -34,6 +34,8 @@ export interface Workspace {
   id: string;
   name: string;
   description?: string;
+  /** Imported from a read-only shared package: content cannot be updated or renamed. */
+  readOnly?: boolean;
   createdAt: number;
   updatedAt: number;
   groups: WorkspaceGroup[];
@@ -48,6 +50,18 @@ export const DEFAULT_WORKSPACES_DATA: WorkspacesData = { items: [] };
 export interface WorkspaceExportFile {
   kind: "grouptab-workspace";
   formatVersion: 1;
+  exportedAt: string;
+  workspace: {
+    name: string;
+    description?: string;
+    groups: WorkspaceGroup[];
+  };
+}
+
+export interface SharedWorkspaceExportFile {
+  kind: "grouptab-shared-workspace";
+  formatVersion: 1;
+  readOnly: true;
   exportedAt: string;
   workspace: {
     name: string;
@@ -223,6 +237,9 @@ export function normalizeWorkspace(
   if (typeof inner.description === "string" && inner.description) {
     workspace.description = inner.description;
   }
+  if (inner.readOnly === true) {
+    workspace.readOnly = true;
+  }
   return workspace;
 }
 
@@ -296,6 +313,9 @@ export class WorkspaceService {
     if (!existing) {
       throw new Error("Workspace not found");
     }
+    if (existing.readOnly) {
+      throw new Error(this.l10n.t("grouptab-workspace-readonly"));
+    }
     const now = this.now();
     const updated = captureFromSnapshot(this.groups, windowId, {
       id: existing.id,
@@ -327,6 +347,13 @@ export class WorkspaceService {
     const finalName = name.trim();
     if (!finalName) {
       throw new Error("Workspace name cannot be empty");
+    }
+    const existing = this.get(id);
+    if (!existing) {
+      throw new Error("Workspace not found");
+    }
+    if (existing.readOnly) {
+      throw new Error(this.l10n.t("grouptab-workspace-readonly"));
     }
     let updated: Workspace | undefined;
     await this.storage.update((draft) => {
@@ -565,6 +592,9 @@ export class WorkspaceService {
       name,
       now: this.now(),
     });
+    if ((parsed as any)?.kind === "grouptab-shared-workspace") {
+      workspace.readOnly = true;
+    }
     await this.storage.update((draft) => {
       draft.items.unshift(workspace);
     });
@@ -574,6 +604,97 @@ export class WorkspaceService {
       tabs: workspaceTabCount(workspace),
     });
     await this.events.emit("workspace:saved", { workspaceId: workspace.id, name: workspace.name });
+    return workspace;
+  }
+
+  /**
+   * Read-only share package: same workspace content as the normal export, but
+   * tagged so importing it creates a workspace whose content cannot be updated
+   * or renamed (it can still be opened, exported and deleted locally).
+   */
+  async exportSharedWorkspace(id: string): Promise<string> {
+    const workspace = this.get(id);
+    if (!workspace) {
+      throw new Error("Workspace not found");
+    }
+    if (typeof IOUtils === "undefined" || typeof PathUtils === "undefined") {
+      throw new Error("file access is unavailable");
+    }
+    const dir = PathUtils.join(this.baseDir, "workspaces");
+    await IOUtils.makeDirectory(dir, { createAncestors: true, ignoreExisting: true });
+    const safeName = workspace.name.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 40) || "workspace";
+    const file = PathUtils.join(dir, `${safeName}-shared-${Date.now()}.json`);
+    const payload: SharedWorkspaceExportFile = {
+      kind: "grouptab-shared-workspace",
+      formatVersion: 1,
+      readOnly: true,
+      exportedAt: new Date(this.now()).toISOString(),
+      workspace: {
+        name: workspace.name,
+        ...(workspace.description ? { description: workspace.description } : {}),
+        groups: workspace.groups,
+      },
+    };
+    await IOUtils.writeUTF8(file, `${JSON.stringify(payload, null, 2)}\n`);
+    this.logger.info("workspace.shared_exported", "Shared workspace exported", {
+      workspaceId: id,
+      groups: workspace.groups.length,
+      tabs: workspaceTabCount(workspace),
+    });
+    await this.events.emit("workspace:shared_exported", { workspaceId: id, path: file });
+    return file;
+  }
+
+  async importSharedWorkspace(input: { json?: string; path?: string }): Promise<Workspace> {
+    let text = input.json;
+    if (!text && input.path) {
+      if (typeof IOUtils === "undefined") {
+        throw new Error("file access is unavailable");
+      }
+      text = await IOUtils.readUTF8(input.path);
+    }
+    if (!text || !text.trim()) {
+      throw new Error("empty payload");
+    }
+    let parsed: any;
+    try {
+      parsed = JSON.parse(text);
+    } catch (error) {
+      throw new Error(`invalid JSON: ${String(error)}`);
+    }
+    if (!parsed || parsed.kind !== "grouptab-shared-workspace") {
+      throw new Error("Not a read-only shared workspace file");
+    }
+    const existing = this.storage.get().items;
+    const baseName =
+      typeof parsed.workspace?.name === "string" && parsed.workspace.name.trim()
+        ? String(parsed.workspace.name).trim()
+        : "Shared workspace";
+    let name = baseName;
+    let suffix = 2;
+    while (existing.some((item) => item.name === name)) {
+      name = `${baseName} (${suffix})`;
+      suffix += 1;
+    }
+    const workspace = normalizeWorkspace(parsed, {
+      id: this.newId("ws"),
+      name,
+      now: this.now(),
+    });
+    workspace.readOnly = true;
+    await this.storage.update((draft) => {
+      draft.items.unshift(workspace);
+    });
+    this.logger.info("workspace.shared_imported", "Shared workspace imported", {
+      workspaceId: workspace.id,
+      groups: workspace.groups.length,
+      tabs: workspaceTabCount(workspace),
+    });
+    await this.events.emit("workspace:saved", { workspaceId: workspace.id, name: workspace.name });
+    await this.events.emit("workspace:shared_imported", {
+      workspaceId: workspace.id,
+      name: workspace.name,
+    });
     return workspace;
   }
 }

@@ -1,208 +1,208 @@
-# 01 · 产品计划
+# 01 · Product Plan
 
-> 状态：讨论稿 v0.1 · 2026-12-21
-> 关联：[架构](02-architecture.md) · [扩展模型](03-extension-model.md) · [路线图与决策](04-roadmap-and-decisions.md)
+> Status: Discussion draft v0.1 · 2026-12-21
+> Related: [Architecture](02-architecture.md) · [Extension Model](03-extension-model.md) · [Roadmap and Decisions](04-roadmap-and-decisions.md)
 
-## 1. 定位
+## 1. Positioning
 
-**Group Tab = Zotero 的标签分组层 + 研究工作区。**
+**Group Tab = a tab-grouping layer + research workspace for Zotero.**
 
-Zotero 的标签页承载三类内容：文库视图（library）、PDF/EPUB 阅读器（reader）、笔记（note）。做研究时，一个课题往往同时打开十几篇论文、若干条笔记和几个文库筛选视图。Zotero 原生只提供「固定标签」和「未使用标签自动卸载」，没有分组、没有工作区、没有按课题保存和恢复会话的能力。
+Zotero tabs carry three kinds of content: library views (library), PDF/EPUB readers (reader), and notes (note). During research, a single project often has a dozen papers, several notes, and a few library filter views open at once. Zotero natively offers only "pinned tabs" and automatic unloading of unused tabs; it has no grouping, no workspaces, and no way to save and restore a session by project.
 
-Group Tab 补的就是这一层：
+Group Tab fills exactly that gap:
 
-- **横向**：像 Chrome Tab Groups 一样，给标签分组、命名、上色、折叠、整组关闭。
-- **纵向**：比 Chrome 更进一步——分组可以保存成工作区、按 Zotero 文库数据自动归类、随会话快照恢复、跨窗口保持一致。
-- **可生长**：每个能力都是可插拔模块，未来加功能不需要改核心。
+- **Horizontally**: like Chrome Tab Groups, it lets you group, name, color, collapse, and close tabs as a group.
+- **Vertically**: going beyond Chrome, groups can be saved as workspaces, classified automatically from Zotero library data, restored with session snapshots, and kept consistent across windows.
+- **Extensible**: every capability is a pluggable module, so future features do not require changing the core.
 
-## 2. 目标用户与典型场景
+## 2. Target Users and Typical Scenarios
 
-| 用户 | 场景 | Group Tab 提供的价值 |
+| User | Scenario | Value provided by Group Tab |
 | --- | --- | --- |
-| 研究生 / 科研人员 | 同时推进 2–3 个课题，每个课题有自己的文献、笔记和 PDF | 每个课题一个分组，折叠无关分组，保存成工作区随时重开 |
-| 文献综述写作者 | 需要按主题批量阅读、对比、做笔记 | 按收藏夹 / 标签自动分组，分组内显示阅读进度与笔记数 |
-| 重度 Zotero 用户 | 同时开几十个标签，重启后标签还在但完全找不到 | 分组随会话恢复，快速切换器搜索标签 / 分组 / 工作区 |
-| 插件开发者 | 想给 Group Tab 加规则、导出格式或面板 | 公开的 Feature 契约、贡献点、UI 插槽与事件钩子 |
+| Graduate students / researchers | Working on 2–3 projects at once, each with its own literature, notes, and PDFs | One group per project; collapse unrelated groups; save as a workspace and reopen anytime |
+| Literature review writers | Need to read, compare, and take notes by theme in batches | Auto-group by collection / tag; show reading progress and note counts within groups |
+| Heavy Zotero users | Dozens of tabs open at once; tabs return after a restart but are impossible to find | Groups restored with the session; quick switcher searches tabs / groups / workspaces |
+| Plugin developers | Want to add rules, export formats, or panels to Group Tab | Public Feature contract, contribution points, UI slots, and event hooks |
 
-## 3. 与 Chrome Tab Groups 的能力对比
+## 3. Capability Comparison with Chrome Tab Groups
 
-| 能力 | Chrome Tab Groups | Group Tab 规划 | 里程碑 |
+| Capability | Chrome Tab Groups | Group Tab (planned) | Milestone |
 | --- | --- | --- | --- |
-| 标签分组、命名、颜色 | 有 | 有，另加图标 / 自定义色 / 主题自适应色 | M1 |
-| 折叠 / 展开 | 有 | **可选功能模块 `group-collapse`**：可开关，支持 `native` 原生视觉折叠 / `panel` 仅面板折叠 / `auto` 自动降级 / `off` 关闭四种模式；**默认 `auto`** | M1 |
-| 拖拽入组 / 组内排序 | 有 | 有；拖拽由插件层接管后同步到原生标签顺序 | M1 |
-| 整组关闭 / 关闭其他 | 有 | 有，且可撤销、可先存快照 | M1 |
-| 锁定分组 | 无 | 锁定后不可整组关闭、拖出标签或删除，需解锁才能修改 | M1 |
-| 固定标签 | 独立于分组 | 固定标签不参与分组，保持原生行为；可选「固定组」后续再做 | M1 |
-| 保存分组 / 恢复 | 有（Saved tab groups） | 有，升级为「工作区」：保存阅读位置、笔记、文库视图，可更新、可重命名、可导出 | M2 |
-| 跨设备同步 | 有（Chrome Sync） | **v1 只做本地 + 导入导出**（已确认）；同步作为可替换的 Store 适配器后置到 M4 | M4 |
-| 自动分组 | 无 | 规则引擎：按收藏夹、标签、条目类型、作者、年份、标题正则、标签页类型自动入组或给出建议 | M3 |
-| 嵌套分组 | 无 | 支持「项目 → 子课题」两级以上树形分组，父组聚合子组标签 | M2 |
-| 会话快照 / 崩溃恢复 | 有限 | 自动快照 + 手动快照 + 恢复前快照 + 迁移前快照，带回收站 | M2 |
-| 恢复中心 | 有限（最近关闭） | 集中查看最近关闭的分组、标签、工作区，可搜索、选择性恢复 | M2 |
-| 阅读队列与状态 | 无 | 条目标「待读 / 在读 / 已读」，分组显示进度，一键跳到下一项 | M2 |
-| 批量打开文献 | 无 | 从收藏夹或选中条目批量打开 PDF 为标签并自动归组，超过 20 个先确认、可取消 | M2 |
-| 重复标签整理 | 无 | 检测同一文献多开的标签，提示保留一个或移入同组 | M2 |
-| 组内自动排序 | 无（仅手动拖拽） | 按标题 / 年份 / 添加时间 / 阅读状态一次性整理组内标签 | M2 |
-| 快速切换 / 命令面板 | 无（地址栏补全） | `Ctrl/Cmd+K` 搜索标签、分组、工作区并执行命令 | M2 |
-| 组号快捷键 | 无 | `Alt+1..9` 跳到对应分组，`Ctrl+Shift+←/→` 切换分组 | M2 |
-| 批量挂起 / 释放内存 | 有（标签丢弃） | 调用 Zotero 原生卸载能力；不可用时降级为「关闭但保留工作区引用」 | M2 |
-| 按课题统计阅读进度 | 无 | 分组面板显示条目数、已读 / 未读、笔记数、最近活动（归入 `reading-queue`） | M2 |
-| 课题切换 / 专注模式 | 无 | 一键切到另一个工作区；专注模式只显示当前分组 | M3 |
-| 分组课题笔记 | 无 | 给分组绑定一条 Zotero 笔记作为课题主页，打开工作区时在侧栏展示 | M3 |
-| 一键整理向导 | 无 | 扫描未分组标签，按规则给出建议，预览后一键应用 | M3 |
-| 收藏夹双向联动 | 无 | 分组绑定 Zotero 收藏夹，打开收藏夹条目自动入组；从分组生成收藏夹需确认 | M3 |
-| AI 辅助整理 | 无 | 不内置模型与密钥；作为 M4 公开 API 的第三方参考扩展 | M4 之后 |
-| 第三方扩展 | 浏览器扩展 API | `Zotero.GroupTab` 公开 API + Feature 模块 + 贡献点 + 插槽 | M4（内部从 M1 就按此结构写） |
+| Tab grouping, naming, colors | Yes | Yes, plus icons / custom colors / theme-adaptive colors | M1 |
+| Collapse / expand | Yes | **Optional feature module `group-collapse`**: can be toggled; four modes — `native` visual collapse, `panel` panel-only collapse, `auto` automatic fallback, and `off` disabled; **defaults to `auto`** | M1 |
+| Drag into a group / reorder within a group | Yes | Yes; the plugin layer handles dragging and syncs it to the native tab order | M1 |
+| Close group / close others | Yes | Yes, with undo and optional snapshot first | M1 |
+| Lock group | No | Once locked, the group cannot be closed as a whole, tabs cannot be dragged out, and the group cannot be deleted; unlock to modify | M1 |
+| Pinned tabs | Independent of groups | Pinned tabs do not participate in grouping and keep native behavior; an optional "pinned group" may come later | M1 |
+| Save / restore groups | Yes (Saved tab groups) | Yes, upgraded to "workspaces": save reading positions, notes, and library views; update, rename, and export | M2 |
+| Cross-device sync | Yes (Chrome Sync) | **v1 is local only + import/export** (confirmed); sync as a replaceable Store adapter is deferred to M4 | M4 |
+| Auto-grouping | No | Rule engine: auto-assign or suggest groups by collection, tag, item type, author, year, title regex, or tab type | M3 |
+| Nested groups | No | Two or more levels of tree grouping ("project → sub-project"), with parent groups aggregating child tabs | M2 |
+| Session snapshots / crash recovery | Limited | Auto + manual + pre-restore + pre-migration snapshots, with a recycle bin | M2 |
+| Recovery center | Limited (recently closed) | One place to view recently closed groups, tabs, and workspaces; searchable and selectively restorable | M2 |
+| Reading queue and status | No | Mark items "To Read / Reading / Read"; groups show progress; one-click jump to the next item | M2 |
+| Batch-open literature | No | Batch-open PDFs from a collection or selected items as tabs and auto-group them; confirm first above 20, cancellable | M2 |
+| Duplicate tab cleanup | No | Detect tabs opened multiple times for the same item; suggest keeping one or moving them into the same group | M2 |
+| Auto-sort within a group | No (manual drag only) | One-time sort of group tabs by title / year / date added / reading status | M2 |
+| Quick switcher / command palette | No (address bar autocomplete) | `Ctrl/Cmd+K` to search tabs, groups, and workspaces and run commands | M2 |
+| Group-number hotkeys | No | `Alt+1..9` jumps to the corresponding group; `Ctrl+Shift+←/→` switches groups | M2 |
+| Batch suspend / free memory | Yes (tab discarding) | Call Zotero's native unload capability; when unavailable, fall back to "close but keep the workspace reference" | M2 |
+| Per-project reading progress | No | Group panel shows item count, read/unread, note count, and recent activity (part of `reading-queue`) | M2 |
+| Project switching / focus mode | No | Switch to another workspace in one click; focus mode shows only the current group | M3 |
+| Group project notes | No | Bind a Zotero note to a group as its project home page; show it in the sidebar when opening the workspace | M3 |
+| One-click organize wizard | No | Scan ungrouped tabs, get rule-based suggestions, preview, and apply in one click | M3 |
+| Bidirectional collection sync | No | Bind a group to a Zotero collection; opening collection items auto-groups them; creating a collection from a group requires confirmation | M3 |
+| AI-assisted organization | No | No built-in models or keys; a third-party reference extension for the M4 public API | After M4 |
+| Third-party extensions | Browser extension API | `Zotero.GroupTab` public API + Feature modules + contribution points + slots | M4 (internals follow this structure from M1) |
 
-## 4. 核心概念
+## 4. Core Concepts
 
-| 概念 | 定义 | 生命周期 |
+| Concept | Definition | Lifecycle |
 | --- | --- | --- |
-| **Tab（标签引用）** | 对 Zotero 原生标签的引用：`tabId` + 窗口 + 描述快照（类型、`itemID`、标题、图标） | 随原生标签创建 / 关闭；插件不拥有标签内容 |
-| **Group（分组）** | 命名、颜色、图标、顺序、折叠状态、可选父组；成员通过绑定关系关联 | 用户创建 / 删除；可恢复 |
-| **Binding（绑定）** | 「某个窗口里的某个标签属于某个分组，排在组内第几位」 | 标签入组 / 退组 / 关闭时更新 |
-| **Workspace（工作区）** | 已保存的分组模板 / 快照：记录标签描述与恢复所需状态，不依赖实时 `tabId` | 用户保存；可重开、更新、导出 |
-| **Rule（规则）** | 条件表达式 + 动作（自动入组 / 仅建议），有优先级与启停 | 用户在规则面板配置 |
-| **Snapshot（快照）** | 某一时刻全部分组 + 绑定 + 窗口布局的只读副本 | 自动触发、手动创建、按策略淘汰 |
-| **AuditEntry（审计记录）** | 用户可见操作的追加日志：谁在何时对哪个对象做了什么 | 随操作产生，可导出，不等于撤销栈 |
-| **ReadingState（阅读状态）** | 按 Zotero 条目记录的「待读 / 在读 / 已读」状态，跨标签、跨工作区共享 | 用户手动切换或阅读队列自动推进；存 `ext['reading-queue']` |
-| **GroupNote（课题笔记）** | 分组绑定的一条 Zotero 笔记的 `itemID`，作为课题主页 | 随分组保存；删除分组只解除绑定，不删除笔记 |
+| **Tab (tab reference)** | A reference to a native Zotero tab: `tabId` + window + descriptor snapshot (type, `itemID`, title, icon) | Created / closed with the native tab; the plugin does not own tab content |
+| **Group** | Name, color, icon, order, collapsed state, optional parent group; members are linked via bindings | Created / deleted by the user; restorable |
+| **Binding** | "A tab in a window belongs to a group and is at position N within it" | Updated when a tab joins / leaves a group or closes |
+| **Workspace** | A saved group template / snapshot: records tab descriptors and the state needed to restore them, without depending on live `tabId`s | Saved by the user; can be reopened, updated, and exported |
+| **Rule** | Condition expression + action (auto-group / suggest only), with priority and enable/disable | Configured by the user in the rules panel |
+| **Snapshot** | A read-only copy of all groups + bindings + window layout at a point in time | Auto-triggered, manually created, or evicted by policy |
+| **AuditEntry** | Append-only log of user-visible operations: who did what to which object and when | Produced with each operation, exportable; not the undo stack |
+| **ReadingState** | Per-Zotero-item "To Read / Reading / Read" status, shared across tabs and workspaces | Changed manually by the user or advanced automatically by the reading queue; stored in `ext['reading-queue']` |
+| **GroupNote** | The `itemID` of one Zotero note bound to a group as its project home page | Saved with the group; deleting the group only removes the binding, not the note |
 
-## 5. 功能地图与优先级
+## 5. Feature Map and Priorities
 
-### P0 · MVP（M1，必须）
+### P0 · MVP (M1, required)
 
-- 分组 CRUD：新建、重命名、改色、设图标、删除、排序。
-- 标签入组 / 退组：标签右键菜单、分组面板拖拽、标签栏拖拽。
-- Chrome 风格分组覆盖层：彩色分组带 + 分组标签胶囊（名称、折叠箭头、成员数）。
-- 可选折叠模块 `group-collapse`：可在设置中开关，支持「原生视觉折叠 / 仅面板折叠 / 自动降级 / 关闭」四种模式，默认自动降级；不写死在核心里。
-- 锁定分组 `group-lock`：锁定后阻止整组关闭、拖出标签、删除分组，解锁后才能修改。
-- 整组关闭；关闭其他组；撤销关闭。
-- 多窗口：每个窗口独立绑定；标签跨窗口移动后自动校正或解绑并提示。
-- 持久化：重启后根据 Zotero 会话恢复分组归属；状态损坏可回退备份。
-- 分组面板：列出当前窗口全部分组与未分组标签，支持搜索。
-- 运行日志 + 审计日志 + 诊断导出；中英文界面。
-- 内部按 Feature 契约实现：M1 由 `groups-core`、`group-collapse`、`group-lock`、`diagnostics` 四个 Feature 组成，核心不写 `if (featureX)`。
+- Group CRUD: create, rename, recolor, set icon, delete, reorder.
+- Tab join / leave group: tab context menu, dragging in the group panel, dragging in the tab bar.
+- Chrome-style group overlay: colored group strip + group tab chip (name, collapse arrow, member count).
+- Optional collapse module `group-collapse`: toggleable in settings, with four modes — "native visual collapse / panel-only collapse / automatic fallback / off"; defaults to automatic fallback; not hard-coded into the core.
+- Group lock `group-lock`: once locked, blocks closing the whole group, dragging tabs out, and deleting the group; unlock to modify.
+- Close group; close other groups; undo close.
+- Multiple windows: independent bindings per window; when a tab moves between windows, correct or unbind it automatically and notify.
+- Persistence: restore group membership after restart from the Zotero session; fall back to backup on corrupt state.
+- Group panel: lists all groups and ungrouped tabs in the current window; supports search.
+- Runtime log + audit log + diagnostics export; Chinese and English UI.
+- Internally implemented via the Feature contract: M1 consists of four Features — `groups-core`, `group-collapse`, `group-lock`, and `diagnostics`; the core contains no `if (featureX)`.
 
-### P1 · 更完善 I（M2）
+### P1 · Refinement I (M2)
 
-- 工作区 `workspaces`：从分组保存、重开、更新、删除、导入 / 导出 JSON；嵌套分组与父组聚合视图。
-- 会话快照 `snapshots` + 恢复中心 `recovery-center`：自动 / 手动 / 恢复前 / 迁移前快照；集中查看最近关闭的分组、标签、工作区，可搜索、选择性恢复。
-- 阅读队列与状态 `reading-queue`：条目「待读 / 在读 / 已读」、分组进度与统计、一键跳到下一项；状态按条目保存，跨标签、跨工作区共享。
-- 批量打开文献 `batch-open`：从收藏夹或选中条目批量打开 PDF 为标签并自动入组；超过 20 个先确认，显示进度、可取消。
-- 重复标签整理 `duplicate-tabs`：检测同一文献多开的标签，提示保留一个或移入同组。
-- 组内自动排序 `group-sort`：按标题 / 年份 / 添加时间 / 阅读状态一次性整理组内标签，不改变手动拖拽模式。
-- 快速切换器 / 命令面板 `quick-switcher`（`Ctrl/Cmd+K`）+ 组号快捷键 `group-hotkeys`（`Alt+1..9`、`Ctrl+Shift+←/→`）。
-- 批量动作：整组挂起（调用原生卸载）、整组关闭其他、打开为文库视图。
-- 更多入口：原生标签右键菜单（`Zotero.MenuManager` 的 `main/tab`）、分组面板右键、快捷键。
-- 设置面板：日志级别、快照保留数、折叠模块开关与模式、阅读队列开关、外观。
+- Workspaces `workspaces`: save from a group, reopen, update, delete, import / export JSON; nested groups and parent-group aggregate view.
+- Session snapshots `snapshots` + recovery center `recovery-center`: auto / manual / pre-restore / pre-migration snapshots; view recently closed groups, tabs, and workspaces in one place; searchable and selectively restorable.
+- Reading queue and status `reading-queue`: items "To Read / Reading / Read", group progress and statistics, one-click jump to the next item; status stored per item and shared across tabs and workspaces.
+- Batch-open literature `batch-open`: batch-open PDFs from a collection or selected items as tabs and auto-group them; confirm first above 20, show progress, cancellable.
+- Duplicate tab cleanup `duplicate-tabs`: detect tabs opened multiple times for the same item; suggest keeping one or moving them into the same group.
+- Auto-sort within a group `group-sort`: one-time sort of group tabs by title / year / date added / reading status, without changing manual drag mode.
+- Quick switcher / command palette `quick-switcher` (`Ctrl/Cmd+K`) + group hotkeys `group-hotkeys` (`Alt+1..9`, `Ctrl+Shift+←/→`).
+- Batch actions: suspend whole group (calls native unload), close other groups, open as library view.
+- More entry points: native tab context menu (`main/tab` in `Zotero.MenuManager`), group panel context menu, hotkeys.
+- Settings panel: log level, snapshot retention count, collapse module toggle and mode, reading queue toggle, appearance.
 
-### P2 · 智能工作流（M3）
+### P2 · Smart Workflows (M3)
 
-- 规则引擎 `rules`：条件组（all / any / not）+ 优先级 + 干跑预览 + 仅建议模式。
-- 一键整理向导 `organize-wizard`：扫描未分组标签，按规则给出建议，预览后一键应用（规则引擎的显眼入口）。
-- 内置条件提供者：收藏夹、标签、条目类型、作者、年份、期刊、标题正则、标签页类型（reader / note / library）、是否有批注、阅读状态。
-- 课题切换 / 专注模式 `focus-mode`：一键切到另一个工作区，选择关闭或挂起当前标签；专注模式只显示当前分组。
-- 分组课题笔记 `group-notes`：给分组绑定一条 Zotero 笔记作为课题主页，打开工作区时在侧栏展示；删除分组只解除绑定。
-- 收藏夹双向联动 `collection-sync`：分组绑定 Zotero 收藏夹，打开收藏夹条目自动入组；从分组生成收藏夹必须用户确认，失败可回滚。
+- Rule engine `rules`: condition groups (all / any / not) + priority + dry-run preview + suggest-only mode.
+- One-click organize wizard `organize-wizard`: scan ungrouped tabs, get rule-based suggestions, preview, and apply in one click (the prominent entry point to the rule engine).
+- Built-in condition providers: collection, tag, item type, author, year, journal, title regex, tab type (reader / note / library), has annotations, reading status.
+- Project switching / focus mode `focus-mode`: switch to another workspace in one click, choosing to close or suspend current tabs; focus mode shows only the current group.
+- Group project notes `group-notes`: bind a Zotero note to a group as its project home page; show it in the sidebar when opening the workspace; deleting the group only removes the binding.
+- Bidirectional collection sync `collection-sync`: bind a group to a Zotero collection; opening collection items auto-groups them; creating a collection from a group requires user confirmation and can roll back on failure.
 
-### P3 · 生态与同步（M4）
+### P3 · Ecosystem and Sync (M4)
 
-- 公开扩展 API `Zotero.GroupTab`，允许其他插件注册 Feature / 命令 / 面板。
-- 可替换 Store 适配器与同步方案（候选：WebDAV 文件、用户自选目录、Zotero 隐藏对象），含冲突解决与版本向量；v1 已确认不做同步，只保留接口。
-- 共享工作区（导出为只读包 / 链接）。
-- 主题包、更多导入格式（Markdown 大纲、BibTeX 阅读清单）。
-- ~~Zotero 7 兼容层~~ — 2026-12-22 用户决定不再支持 Zotero 7（ADR-013）；只支持 9.x / 10.x。
-- **AI 辅助整理参考扩展**（M4 之后，第三方示例）：通过公开 API 接入大模型做命名 / 归类建议，不内置密钥、不随核心发布、不默认联网。
+- Public extension API `Zotero.GroupTab`, allowing other plugins to register Features / commands / panels.
+- Replaceable Store adapter and sync approach (candidates: WebDAV files, user-chosen directory, Zotero hidden objects), including conflict resolution and version vectors; v1 is confirmed to have no sync, only the interface.
+- Shared workspaces (export as a read-only package / link).
+- Theme packs, more import formats (Markdown outlines, BibTeX reading lists).
+- ~~Zotero 7 compatibility layer~~ — on 2026-12-22 the user decided to drop Zotero 7 support (ADR-013); only 9.x / 10.x are supported.
+- **AI-assisted organization reference extension** (after M4, third-party example): connects to LLMs through the public API for naming / classification suggestions; no built-in keys, not shipped with the core, no network access by default.
 
-### 明确不做（至少 v1 不做）
+### Explicitly Out of Scope (at least for v1)
 
-- 不修改 `zotero.sqlite` 表结构，不写 Zotero 核心表。
-- 不复制、不接管 PDF / 笔记的内容渲染。
-- 不重写整个原生标签栏（保留原生拖拽、固定、音频状态、无障碍等行为）。
-- 不做账号体系、不做云端服务、不做遥测。
-- 不内置 AI 模型调用与密钥；AI 辅助整理只作为 M4 之后的第三方参考扩展。
-- 本次商讨未纳入、v1 不做：状态栏迷你 HUD、阅读周报 / 清单导出、分组模板（后续有需要再单独立项）。
-- 不在支持范围：Zotero 7 及更早；只支持 9.x / 10.x（ADR-013）。
+- Do not modify the `zotero.sqlite` schema and do not write to Zotero core tables.
+- Do not copy or take over content rendering for PDFs / notes.
+- Do not rewrite the entire native tab bar (preserve native dragging, pinning, audio status, accessibility, etc.).
+- No account system, no cloud service, no telemetry.
+- No built-in AI model calls or keys; AI-assisted organization is only a third-party reference extension after M4.
+- Not included in this discussion and not in v1: status bar mini HUD, reading weekly report / checklist export, group templates (to be considered separately later if needed).
+- Out of support: Zotero 7 and earlier; only 9.x / 10.x are supported (ADR-013).
 
-## 6. 关键交互流程
+## 6. Key Interaction Flows
 
-### 6.1 把标签加入分组
+### 6.1 Add a Tab to a Group
 
-1. 用户在原生标签上右键 →「Group Tab」子菜单 → 选择已有分组 /「新建分组…」。
-2. 或者把标签拖到分组面板中的某个分组上；或者在标签栏把标签拖到分组覆盖层的色带上。
-3. `TabBindingService.bind()` 校验：固定标签不可入组；一个标签同一时刻只属于一个分组（v1 约束，数据模型预留扩展）。
-4. 需要时调用 `Zotero_Tabs.move()` 让同组标签在原生标签栏连续排列。
-5. 写入状态（防抖）、触发 `tab:bound` 事件、写审计日志、刷新覆盖层与面板。
+1. User right-clicks a native tab → "Group Tab" submenu → choose an existing group / "New group…".
+2. Or drag a tab onto a group in the group panel; or drag it onto the group overlay strip in the tab bar.
+3. `TabBindingService.bind()` validates: pinned tabs cannot join groups; a tab belongs to only one group at a time (v1 constraint; the data model allows extension).
+4. When needed, call `Zotero_Tabs.move()` so tabs in the same group sit contiguously in the native tab bar.
+5. Write state (debounced), emit the `tab:bound` event, write the audit log, and refresh the overlay and panel.
 
-### 6.2 折叠分组（可选功能模块 `group-collapse`）
+### 6.2 Collapse a Group (optional feature module `group-collapse`)
 
-折叠不写死在核心里，而是独立 Feature：可以在设置中整个关掉，也可以选择折叠方式。
+Collapse is not hard-coded into the core; it is a separate Feature. It can be turned off entirely in settings, or you can choose the collapse mode.
 
-| 模式 | 行为 | 适用情况 |
+| Mode | Behavior | When to use |
 | --- | --- | --- |
-| `native` 原生视觉折叠 | 组内成员标签在原生标签栏隐藏，只留分组胶囊，最接近 Chrome | 适配器确认当前 Zotero 版本可安全隐藏标签时 |
-| `panel` 仅面板折叠 | 分组面板与胶囊显示折叠状态，原生标签仍全部可见 | 最稳定，任何版本都可用 |
-| `auto` 自动降级 | 先尝试原生视觉折叠；若当前版本无法安全隐藏（DOM 结构变化 / React 重渲染覆盖 / 激活标签无法切换），自动改为仅面板折叠，提示一次并记 warning 日志 | 想兼顾体验与稳定 |
-| `off` 关闭折叠 | 不注册折叠按钮与相关样式，分组始终展开 | 不需要折叠的用户 |
+| `native` visual collapse | Member tabs are hidden in the native tab bar, leaving only the group chip; closest to Chrome | When the adapter confirms the current Zotero version can safely hide tabs |
+| `panel` panel-only collapse | Group panel and chip show the collapsed state; all native tabs remain visible | Most stable; works on any version |
+| `auto` automatic fallback | Try native visual collapse first; if the current version cannot safely hide tabs (DOM structure changes / React re-render overrides / active tab cannot switch), fall back to panel-only collapse automatically, notify once, and log a warning | When you want both experience and stability |
+| `off` disable collapse | Do not register the collapse button or related styles; groups always stay expanded | Users who do not need collapse |
 
-流程（`native` / `auto`）：
+Flow (`native` / `auto`):
 
-1. 点击分组胶囊上的折叠箭头。
-2. 若当前激活标签属于该组，先选中相邻的未折叠标签（优先同窗口非该组标签）。
-3. 适配器尝试通过插件拥有的样式表隐藏组内原生标签；覆盖层收缩为胶囊。
-4. 隐藏失败时：`auto` 模式降级为仅面板折叠并提示；`native` 模式保持展开并提示；`panel` 模式直接跳过第 2–3 步。
-5. 点击胶囊展开；折叠状态写入分组。
+1. Click the collapse arrow on the group chip.
+2. If the active tab belongs to the group, first select an adjacent uncollapsed tab (prefer a tab in the same window that is not in the group).
+3. The adapter tries to hide the group's native tabs via a plugin-owned stylesheet; the overlay shrinks to a chip.
+4. If hiding fails: `auto` mode falls back to panel-only collapse and notifies; `native` mode stays expanded and notifies; `panel` mode skips steps 2–3 entirely.
+5. Click the chip to expand; the collapsed state is written to the group.
 
-默认模式为 `auto`（自动降级）：先尝试原生视觉折叠，无法安全隐藏时自动改为仅面板折叠并提示一次；用户可在设置中改为 `native` / `panel` / `off`，也可以整体关闭该模块。
+The default mode is `auto` (automatic fallback): try native visual collapse first; when tabs cannot be safely hidden, switch to panel-only collapse automatically and notify once. Users can change it to `native` / `panel` / `off` in settings, or turn off the module entirely.
 
-### 6.3 保存并重开工作区
+### 6.3 Save and Reopen a Workspace
 
-1. 分组菜单 / 面板 →「保存为工作区」：遍历该组绑定的标签，生成 `WorkspaceTab[]`：
-   - reader：`itemID` + 阅读器位置状态（尽力读取，读不到则只存 `itemID`）；
-   - note：笔记 `itemID`；
-   - library：文库视图状态（收藏夹、搜索、聚焦项）。
-2. 重开时逐个创建标签：`Zotero.Reader.open()` / `Zotero.Notes.open()` / 新建文库标签；缺失条目跳过并汇总提示。
-3. 重开前自动生成 `pre-restore` 快照；重开后把新标签绑定到新分组（或用户选择「并入现有分组」）。
-4. 写审计日志；面板显示「恢复了 N 个，跳过 M 个（条目已删除 / 不支持）」。
+1. Group menu / panel → "Save as workspace": walk the tabs bound to the group and produce `WorkspaceTab[]`:
+   - reader: `itemID` + reader position state (best-effort; if unreadable, store only `itemID`);
+   - note: note `itemID`;
+   - library: library view state (collection, search, focused item).
+2. On reopen, create tabs one by one: `Zotero.Reader.open()` / `Zotero.Notes.open()` / new library tab; skip missing items and show a summary notice.
+3. Before reopening, automatically create a `pre-restore` snapshot; after reopening, bind the new tabs to a new group (or the user chooses "Merge into existing group").
+4. Write the audit log; the panel shows "Restored N, skipped M (item deleted / unsupported)".
 
-### 6.4 启动恢复
+### 6.4 Startup Recovery
 
-1. 插件启动时先读状态文件（失败则用备份），再等 Zotero 会话恢复出标签。
-2. 优先从原生标签的 `tab.data.groupTab` 读取插件写入的归属提示（Zotero 会话会保存标签的 `data`）。
-3. 读不到时，用绑定里保存的描述快照与当前窗口标签做匹配：`type + itemID + 出现序号`，文库标签按窗口与顺序兜底。
-4. 匹配成功恢复绑定；标签已不存在的绑定标记为 `orphaned`，不阻塞启动，在诊断面板可见。
-5. 全部完成后触发 `app:ready`，各 Feature 再挂载自己的 UI。
+1. On plugin startup, read the state file first (fall back to backup on failure), then wait for the Zotero session to restore tabs.
+2. Prefer reading the ownership hint written by the plugin from the native tab's `tab.data.groupTab` (the Zotero session saves tab `data`).
+3. If unreadable, match the descriptor snapshot saved in the binding against current-window tabs: `type + itemID + occurrence index`; for library tabs, fall back to window and order.
+4. Matched bindings are restored; bindings whose tabs no longer exist are marked `orphaned`, do not block startup, and are visible in the diagnostics panel.
+5. After everything finishes, emit `app:ready`; each Feature then mounts its own UI.
 
-## 7. 成功标准（MVP 验收）
+## 7. Success Criteria (MVP Acceptance)
 
-- 在 Zotero 10.0.11 与 9.x 上，创建 3 个分组、放入 10 个混合类型标签，重启 Zotero 后归属全部正确恢复。
-- 分组、整组关闭、撤销关闭在 200 个标签的库里操作流畅（单次交互主线程阻塞 < 50ms，覆盖层定位使用 rAF 合并）。
-- `group-collapse` 开启与关闭两种状态下核心功能都正常；各模式切换后无需重启即可生效。
-- 禁用 / 启用 / 卸载插件后，Zotero 界面无残留 DOM、无报错、无状态文件损坏。
-- 状态文件写入中断或内容损坏时，能从 `.bak` 恢复；迁移失败进入安全模式而不是清空数据。
-- 任何分组操作都能在 `grouptab-*.log` 与审计日志中找到对应记录；诊断包可一键导出。
-- 新增一个只读功能（例如「分组统计」）只需新增一个 Feature 目录并注册，不改核心文件——用这个标准反向检验扩展模型。
+- On Zotero 10.0.11 and 9.x, create 3 groups with 10 mixed-type tabs; after restarting Zotero, all memberships are restored correctly.
+- Grouping, closing a whole group, and undoing close are smooth with 200 tabs in the library (single interaction blocks the main thread < 50ms; overlay positioning uses rAF coalescing).
+- Core functionality works with `group-collapse` both on and off; switching modes takes effect without a restart.
+- After disabling / enabling / uninstalling the plugin, the Zotero UI has no leftover DOM, no errors, and no state file corruption.
+- If a state file write is interrupted or its content is corrupted, it can be recovered from `.bak`; a failed migration enters safe mode instead of clearing data.
+- Every group operation can be found in `grouptab-*.log` and the audit log; the diagnostics bundle can be exported in one click.
+- Adding one read-only feature (e.g., "group statistics") only requires adding a Feature directory and registering it, without touching core files — use this criterion to validate the extension model in reverse.
 
-## 8. 已确认决定与剩余待定
+## 8. Confirmed Decisions and Open Items
 
-已确认（2026-12-21）：
+Confirmed (2026-12-21):
 
-1. **目标版本**：只支持 Zotero 9 和 10；Zotero 7 不再支持（ADR-013，2026-12-22）。
-2. **折叠**：做成可选功能模块 `group-collapse`，可关闭、可选模式；**默认 `auto` 自动降级**。
-3. **同步**：v1 只做本地存储 + 导入导出，跨设备同步后置。
-4. **发布**：先自用并发布到 GitHub；稳定后再上架插件市场。
-5. **GitHub README**：英文在前（`README.md`），索引到中文文档（`README.zh-CN.md` 与 `docs/`）。
-6. **开源许可证**：GPL-3.0。
-7. **功能扩展（2026-12-21 商讨确认）**：
-   - M1：锁定分组 `group-lock`。
-   - M2：阅读队列与状态 `reading-queue`、批量打开文献 `batch-open`、重复标签整理 `duplicate-tabs`、组内自动排序 `group-sort`、恢复中心 `recovery-center`、组号快捷键 `group-hotkeys`。
-   - M3：一键整理向导 `organize-wizard`、课题切换 / 专注模式 `focus-mode`、分组课题笔记 `group-notes`、收藏夹双向联动 `collection-sync`。
-   - M4 之后：AI 辅助整理作为第三方参考扩展（不内置密钥与模型调用）。
-   - 未纳入：状态栏迷你 HUD、阅读周报导出、分组模板。
-8. **分组面板停靠（2026-12-21 确认）**：可配置左侧 / 右侧 / 底部，**默认右侧**。
+1. **Target versions**: support only Zotero 9 and 10; Zotero 7 is no longer supported (ADR-013, 2026-12-22).
+2. **Collapse**: an optional feature module `group-collapse`, toggleable with selectable modes; **defaults to `auto` automatic fallback**.
+3. **Sync**: v1 is local storage + import/export only; cross-device sync is deferred.
+4. **Release**: use it ourselves first and publish to GitHub; list on the plugin marketplace once stable.
+5. **GitHub README**: English first (`README.md`), with links to the Chinese docs (`README.zh-CN.md` and `docs/`).
+6. **Open-source license**: GPL-3.0.
+7. **Feature extensions (confirmed in discussion on 2026-12-21)**:
+   - M1: group lock `group-lock`.
+   - M2: reading queue and status `reading-queue`, batch-open literature `batch-open`, duplicate tab cleanup `duplicate-tabs`, auto-sort within a group `group-sort`, recovery center `recovery-center`, group hotkeys `group-hotkeys`.
+   - M3: one-click organize wizard `organize-wizard`, project switching / focus mode `focus-mode`, group project notes `group-notes`, bidirectional collection sync `collection-sync`.
+   - After M4: AI-assisted organization as a third-party reference extension (no built-in keys or model calls).
+   - Not included: status bar mini HUD, reading weekly report export, group templates.
+8. **Group panel docking (confirmed 2026-12-21)**: configurable to left / right / bottom; **defaults to right**.
 
-剩余待定：
+Open items:
 
-- 是否从工作区反向创建 Zotero 收藏夹（推荐 M3 再做，M3 开始前用弹窗确认）。
+- Whether to create Zotero collections in reverse from a workspace (recommended for M3; confirm via a dialog before starting M3).

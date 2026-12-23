@@ -1592,6 +1592,31 @@ export const UI_CSS = `
   margin-top: 10px;
   white-space: pre-wrap;
 }
+.gt-archive-search {
+  box-sizing: border-box;
+  width: 100%;
+  height: 28px;
+  margin-bottom: 6px;
+  padding: 0 8px;
+  border: 1px solid var(--gt-border);
+  border-radius: 7px;
+  background: var(--gt-bg);
+  color: var(--gt-fg);
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+.gt-archive-search:focus {
+  border-color: var(--gt-accent);
+}
+.gt-archive-note {
+  margin-top: 3px;
+  padding-left: 6px;
+  border-left: 2px solid var(--gt-border);
+  color: var(--gt-fg);
+  font-size: 11px;
+  white-space: pre-wrap;
+}
 .gt-sync-folder {
   display: flex;
   align-items: baseline;
@@ -1649,6 +1674,34 @@ export const UI_CSS = `
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+.gt-guide-intro {
+  color: var(--gt-muted);
+  font-size: 12px;
+  margin-bottom: 10px;
+}
+.gt-guide-section-title {
+  margin-top: 12px;
+  margin-bottom: 4px;
+  font-weight: 650;
+}
+.gt-guide-text {
+  color: var(--gt-muted);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+.gt-guide-list {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--gt-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.gt-guide-list li {
+  margin-bottom: 3px;
+}
+.gt-guide-actions {
+  margin-top: 10px;
 }
 .gt-modal-remember {
   display: flex;
@@ -1992,6 +2045,18 @@ export const UI_CSS = `
 .gt-reading-meta {
   color: var(--gt-muted);
   font-size: 11px;
+}
+.gt-ws-readonly-badge {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 5px;
+  border: 1px solid var(--gt-border-soft);
+  border-radius: 999px;
+  background: var(--gt-bg-sunken);
+  color: var(--gt-muted);
+  font-size: 9.5px;
+  font-weight: 600;
+  vertical-align: middle;
 }
 .gt-ws-actions,
 .gt-reading-actions,

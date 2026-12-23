@@ -76,6 +76,40 @@ const commands: CommandContribution[] = [
     },
   },
   {
+    id: "group.expandSolo",
+    title: "grouptab-group-expand-solo",
+    async run(args, ctx) {
+      const ctrl = requireController();
+      const groups = getGroups(ctx);
+      const windowId = args?.windowId ?? ctx.windowId;
+      const groupId = String(args?.groupId ?? "");
+      if (!groups.getGroup(groupId)) {
+        throw new Error("Unknown group");
+      }
+      if (!windowId || ctrl.effectiveMode() === "off") {
+        return { expanded: groupId, collapsed: 0, changed: false };
+      }
+      let collapsed = 0;
+      for (const view of groups.getWindowSnapshot(windowId).groups) {
+        const target = view.group.id === groupId;
+        const next = !target;
+        if (view.group.collapsed === next) {
+          continue;
+        }
+        await groups.updateGroup(view.group.id, { collapsed: next });
+        if (!target) {
+          collapsed += 1;
+        }
+      }
+      ctrl.refresh();
+      ctx.logger.info("collapse.solo_expanded", "Only one group expanded", {
+        groupId,
+        collapsedOthers: collapsed,
+      });
+      return { expanded: groupId, collapsed, changed: true };
+    },
+  },
+  {
     id: "group.collapseAll",
     title: "grouptab-group-collapse",
     palette: true,
@@ -144,6 +178,14 @@ const menus: MenuContribution[] = [
     args: (context) => ({ groupId: context.groupId, collapsed: false }),
     when: (context) => Boolean(context.group?.collapsed),
     priority: 75,
+  },
+  {
+    id: "group-collapse.menu.expandSolo",
+    surface: "group",
+    label: "grouptab-group-expand-solo",
+    commandId: "group.expandSolo",
+    when: (context) => Boolean(context.group?.collapsed),
+    priority: 74,
   },
 ];
 

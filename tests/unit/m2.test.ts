@@ -280,6 +280,52 @@ describe("workspaces feature", () => {
       mock.restore();
     }
   });
+
+  it("exports and imports read-only shared workspaces and blocks update/rename", async () => {
+    const mock = mockFileGlobals();
+    try {
+      const app = await createApp();
+      const group = (await app.exec("group.create", { name: "Shared", bindActive: false }))
+        .value as Group;
+      await app.exec("group.bindTab", { tabId: "t1", groupId: group.id });
+      const saved = (await app.exec("workspace.save", { name: "Shared WS" })).value as Workspace;
+
+      const exported = await app.exec("workspace.exportShared", { id: saved.id });
+      expect(exported.ok).toBe(true);
+      const path = (exported.value as { path: string }).path;
+      expect(path).toMatch(/\/data\/group-tab\/workspaces\/Shared_WS-shared-.*\.json$/);
+      const text = mock.files.get(path) ?? "";
+      const parsed = JSON.parse(text);
+      expect(parsed).toMatchObject({
+        kind: "grouptab-shared-workspace",
+        formatVersion: 1,
+        readOnly: true,
+      });
+      expect(parsed.workspace.groups).toHaveLength(1);
+
+      const imported = (await app.exec("workspace.importShared", { json: text }))
+        .value as Workspace;
+      expect(imported.readOnly).toBe(true);
+      expect(imported.name).toBe("Shared WS (2)");
+      expect(imported.groups).toHaveLength(1);
+      expect((await app.exec("workspace.update", { id: imported.id })).ok).toBe(false);
+      expect(
+        (await app.exec("workspace.rename", { id: imported.id, name: "Changed" })).ok,
+      ).toBe(false);
+
+      // The generic Import button also recognises a shared package.
+      const genericImport = (await app.exec("workspace.import", { json: text }))
+        .value as Workspace;
+      expect(genericImport.readOnly).toBe(true);
+
+      const bad = await app.exec("workspace.importShared", {
+        json: JSON.stringify({ kind: "grouptab-workspace", workspace: { name: "x", groups: [] } }),
+      });
+      expect(bad.ok).toBe(false);
+    } finally {
+      mock.restore();
+    }
+  });
 });
 
 describe("recovery-center feature", () => {
