@@ -20,7 +20,10 @@ export interface ContextMenuDeps {
 export interface MenuActionItem {
   id: string;
   label: string;
-  onSelect(): void;
+  /** Click callback; receives the click so entries can read Alt+click etc. */
+  onSelect(event?: MouseEvent): void;
+  /** Optional right-click callback (e.g. open the group context menu). */
+  onContextMenu?(event: MouseEvent): void;
   color?: string;
   meta?: string;
   disabled?: boolean;
@@ -148,8 +151,19 @@ export class ContextMenuController {
           return;
         }
         this.close();
-        item.onSelect();
+        item.onSelect(event);
       });
+      if (item.onContextMenu) {
+        button.addEventListener("contextmenu", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (item.disabled) {
+            return;
+          }
+          this.close();
+          item.onContextMenu?.(event);
+        });
+      }
       menu.appendChild(button);
     }
 

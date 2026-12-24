@@ -2,6 +2,27 @@
 
 This project adheres to [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) and Semantic Versioning.
 
+## [0.3.3] - 2026-12-23
+
+### Changed
+
+- **Solo expand is now **Alt + click** (was Space + click).** Holding Alt by itself does nothing; only clicking a collapsed group chip, a sidebar group header/name/hint, or an entry in the `⋯ N` overflow chooser performs the solo expand. The modifier is read from the click/pointer event's `altKey`, so the old window-level Space tracker (and its conflict with Space in the PDF reader) is gone.
+- **Space no longer activates a focused group chip.** Keyboard activation of group chips / the overflow chip is **Enter only**; holding Space no longer repeatedly toggles/refreshes a focused chip and Space keeps its normal PDF-reader/page-scrolling behavior.
+
+### Added
+
+- **Right-click and Alt + click for the `⋯ N` overflow chooser**: entries now open the same group actions menu (rename, archive, collapse, …) on right-click, and **Alt + click** solo-expands the chosen group (normal click still expands it).
+- Runtime menu items (`MenuActionItem`) now receive the click event in `onSelect(event?)` and support an optional `onContextMenu(event)` callback; the overflow chooser uses both. Sidebar chevron / group name / header / collapsed hint pass `event.altKey` into collapse handling.
+
+### Removed
+
+- `src/ui/space-key-state.ts` (`observeSpaceKey`) — replaced by event-level Alt detection, so no global key listener is needed.
+
+### Tests
+
+- 70 unit tests passing (13 files); 41-step smoke tests pass on Zotero 10.0.11 and 9.0.3. The solo step is now `collapse.solo_alt_click`: it asserts a Space keydown on a focused collapsed chip does **not** toggle either group, then an Alt+click expands only the target group.
+- Version bumped to `0.3.3`.
+
 ## [0.3.2] - 2026-12-23
 
 ### Fixed

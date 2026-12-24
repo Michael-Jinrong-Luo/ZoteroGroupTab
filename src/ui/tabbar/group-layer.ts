@@ -10,7 +10,6 @@ import {
 import { createIcon } from "../icons";
 import { renderSlot, type RenderedSlot } from "../slots";
 import type { MenuActionItem } from "../context-menu/context-menu";
-import { observeSpaceKey, type SpaceKeyState } from "../space-key-state";
 
 const CHIP_HEIGHT = 22;
 const CHIP_MIN_WIDTH = 44;
@@ -130,7 +129,6 @@ export class GroupLayer {
   private readonly deps: GroupLayerDeps;
   private readonly doc: Document;
   private readonly root: HTMLElement;
-  private readonly spaceKey: SpaceKeyState;
   private readonly layoutStyle: HTMLStyleElement;
   private readonly reserveStyle: HTMLStyleElement;
   private readonly chips = new Map<string, ChipRecord>();
@@ -144,7 +142,6 @@ export class GroupLayer {
   constructor(deps: GroupLayerDeps) {
     this.deps = deps;
     this.doc = deps.win.document;
-    this.spaceKey = observeSpaceKey(deps.win);
     this.root = this.doc.createElement("div");
     this.root.id = "grouptab-root";
     this.root.setAttribute("data-gt-owner", "grouptab");
@@ -414,7 +411,7 @@ export class GroupLayer {
           event.preventDefault();
           event.stopPropagation();
           rec.handledAt = Date.now();
-          this.activateGroup(groupId);
+          this.activateGroup(groupId, event.altKey);
         });
         chip.addEventListener("mousedown", (event) => {
           // Fallback for environments without PointerEvent.
@@ -427,7 +424,7 @@ export class GroupLayer {
           event.preventDefault();
           event.stopPropagation();
           rec.handledAt = Date.now();
-          this.activateGroup(groupId);
+          this.activateGroup(groupId, event.altKey);
         });
         chip.addEventListener("click", (event) => {
           if (isSlotTarget(event)) {
@@ -439,13 +436,16 @@ export class GroupLayer {
           if (Date.now() - rec.handledAt < 500) {
             return;
           }
-          this.activateGroup(groupId);
+          this.activateGroup(groupId, event.altKey);
         });
         chip.addEventListener("keydown", (event) => {
-          if (event.key === "Enter" || event.key === " ") {
+          // Enter activates a focused chip. Space is intentionally not handled:
+          // it belongs to the PDF reader / page scrolling, and handling it on a
+          // focused chip made holding Space repeatedly toggle the group.
+          if (event.key === "Enter") {
             event.preventDefault();
             event.stopPropagation();
-            this.activateGroup(groupId);
+            this.activateGroup(groupId, event.altKey);
           }
         });
         chip.addEventListener("contextmenu", (event) => {
@@ -537,7 +537,6 @@ export class GroupLayer {
       clearTimeout(this.arrowSyncTimer);
       this.arrowSyncTimer = undefined;
     }
-    this.spaceKey.dispose();
     this.clearNodes();
     this.removeOverflow();
     try {
@@ -638,7 +637,7 @@ export class GroupLayer {
         this.openOverflowMenu(Math.round(rect.left), Math.round(rect.bottom + 2));
       });
       chip.addEventListener("keydown", (event) => {
-        if (event.key === "Enter" || event.key === " ") {
+        if (event.key === "Enter") {
           event.preventDefault();
           event.stopPropagation();
           const rect = chip!.getBoundingClientRect();
@@ -695,12 +694,29 @@ export class GroupLayer {
         label: view.group.name,
         meta: String(view.memberCount),
         color: GROUP_COLOR_HEX[view.group.color] ?? "#3b73d9",
-        onSelect: () => {
+        onSelect: (event) => {
+          // Alt + click on an entry in the "more" chooser solo-expands that
+          // group; a normal click keeps the existing expand behavior.
+          if (
+            event?.altKey &&
+            this.deps.registry.has("commands", "group.expandSolo")
+          ) {
+            void this.deps.execute("group.expandSolo", {
+              windowId: this.deps.windowId,
+              groupId,
+            });
+            return;
+          }
           void this.deps.execute("group.toggleCollapse", {
             windowId: this.deps.windowId,
             groupId,
             collapsed: false,
           });
+        },
+        onContextMenu: (event) => {
+          // Right-clicking an overflow entry opens the same group actions menu
+          // as right-clicking its chip (rename, archive, collapse, …).
+          this.openGroupMenu(groupId, event.clientX, event.clientY);
         },
       });
     }
@@ -709,7 +725,7 @@ export class GroupLayer {
     }
   }
 
-  private activateGroup(groupId: string): void {
+  private activateGroup(groupId: string, altKey = false): void {
     const view = this.current?.groups.find((item) => item.group.id === groupId);
     if (!view) {
       return;
@@ -723,10 +739,10 @@ export class GroupLayer {
       // One press on the group pill toggles collapse/expand (Chrome-style).
       if (
         collapsed &&
-        this.spaceKey.isHeld() &&
+        altKey &&
         this.deps.registry.has("commands", "group.expandSolo")
       ) {
-        // Space + click on a collapsed group expands only that group.
+        // Alt + click on a collapsed group expands only that group.
         void this.deps.execute("group.expandSolo", {
           windowId: this.deps.windowId,
           groupId,

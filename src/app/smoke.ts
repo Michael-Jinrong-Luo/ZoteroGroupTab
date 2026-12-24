@@ -90,7 +90,7 @@ export async function runM1Smoke(deps: SmokeDeps): Promise<void> {
       platformVersion: String(Services.appinfo?.platformVersion ?? "unknown"),
       locale: String(Zotero.locale ?? "unknown"),
       windowId,
-      pluginVersion: String(Zotero.GroupTab ? "0.3.2" : "unknown"),
+      pluginVersion: String(Zotero.GroupTab ? "0.3.3" : "unknown"),
     },
     steps,
     passed: false,
@@ -2366,7 +2366,7 @@ export async function runM1Smoke(deps: SmokeDeps): Promise<void> {
       return `pushed=${(first.value as any).pushed} deleted=${(second.value as any).deleted}`;
     });
 
-    await step("collapse.solo_space_click", async () => {
+    await step("collapse.solo_alt_click", async () => {
       assert(group && tabB, "missing main group or tabB");
       const tempResult = await deps.execute("group.create", {
         name: "Solo Smoke",
@@ -2383,9 +2383,6 @@ export async function runM1Smoke(deps: SmokeDeps): Promise<void> {
         await deps.execute("group.toggleCollapse", { groupId: group.id, collapsed: false });
       }
       await delay(300);
-      doc.dispatchEvent(
-        new (win as any).KeyboardEvent("keydown", { key: " ", code: "Space", bubbles: true }),
-      );
       const chip = await waitFor(
         () =>
           doc.querySelector(
@@ -2394,23 +2391,38 @@ export async function runM1Smoke(deps: SmokeDeps): Promise<void> {
         2500,
       );
       assert(chip, "solo temp group chip missing");
-      chip!.click();
+      // Space is not a Group Tab modifier any more, and a focused chip must not
+      // toggle on Space (it is reserved for the PDF reader / page scrolling).
+      chip!.dispatchEvent(
+        new (win as any).KeyboardEvent("keydown", { key: " ", code: "Space", bubbles: true }),
+      );
+      await delay(250);
+      assert(groups.getGroup(temp.id)?.collapsed, "Space keydown must not toggle the group chip");
+      assert(
+        !groups.getGroup(group.id)?.collapsed,
+        "Space keydown must not collapse the other group",
+      );
+      // Alt + click expands only the target group and collapses the rest.
+      chip!.dispatchEvent(
+        new (win as any).MouseEvent("click", {
+          bubbles: true,
+          cancelable: true,
+          altKey: true,
+        }),
+      );
       const soloDone = await waitFor(() => {
         const target = groups.getGroup(temp.id);
         const main = groups.getGroup(group!.id);
         return target && !target.collapsed && main?.collapsed ? true : null;
       }, 3000);
-      doc.dispatchEvent(
-        new (win as any).KeyboardEvent("keyup", { key: " ", code: "Space", bubbles: true }),
-      );
-      assert(soloDone, "Space + click did not expand only the target group");
+      assert(soloDone, "Alt + click did not expand only the target group");
 
       // Cleanup: return tabB to the main group, re-expand it and delete the temp group.
       await deps.execute("group.unbindTab", { tabId: tabB, reason: "solo-smoke" });
       await deps.execute("group.bindTab", { tabId: tabB, groupId: group.id });
       await deps.execute("group.toggleCollapse", { groupId: group.id, collapsed: false });
       await deps.execute("group.delete", { groupId: temp.id });
-      return "space+click=only-target-expanded";
+      return "alt+click=only-target-expanded";
     });
 
     await step("feature.toggle", async () => {

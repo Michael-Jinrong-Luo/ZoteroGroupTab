@@ -18,7 +18,6 @@ import {
 import { BRAND_ICON_DATA_URL } from "../brand";
 import { createIcon } from "../icons";
 import { renderSlot, type RenderedSlot } from "../slots";
-import { observeSpaceKey, type SpaceKeyState } from "../space-key-state";
 
 export interface GroupPanelDeps {
   win: Window;
@@ -78,7 +77,6 @@ interface DragState {
 export class GroupPanel {
   private readonly deps: GroupPanelDeps;
   private readonly doc: Document;
-  private readonly spaceKey: SpaceKeyState;
   private readonly root: HTMLElement;
   private readonly headerEl: HTMLElement;
   private readonly searchRow: HTMLElement;
@@ -111,7 +109,6 @@ export class GroupPanel {
   constructor(deps: GroupPanelDeps) {
     this.deps = deps;
     this.doc = deps.win.document;
-    this.spaceKey = observeSpaceKey(deps.win);
     this.root = this.doc.createElement("div");
     this.root.id = "grouptab-panel";
     this.root.className = "gt-panel";
@@ -253,7 +250,6 @@ export class GroupPanel {
   }
 
   dispose(): void {
-    this.spaceKey.dispose();
     if (this.toastTimer !== undefined) {
       clearTimeout(this.toastTimer);
     }
@@ -438,7 +434,7 @@ export class GroupPanel {
       l10n.t(collapsed ? "grouptab-sidebar-expand-group" : "grouptab-sidebar-collapse-group"),
       async (event) => {
         event.stopPropagation();
-        await this.toggleGroupCollapse(group);
+        await this.toggleGroupCollapse(group, event.altKey);
       },
       "gt-group-chevron",
     );
@@ -494,7 +490,7 @@ export class GroupPanel {
       name.addEventListener("click", (event) => {
         event.stopPropagation();
         // Chrome-style: clicking the group title collapses / expands it.
-        void this.toggleGroupCollapse(group);
+        void this.toggleGroupCollapse(group, event.altKey);
       });
       name.addEventListener("dblclick", (event) => {
         event.stopPropagation();
@@ -559,7 +555,7 @@ export class GroupPanel {
         return;
       }
       // Whole header row is a collapse target, like Chrome's tab-group pill.
-      void this.toggleGroupCollapse(group);
+      void this.toggleGroupCollapse(group, event.altKey);
     });
     header.addEventListener("contextmenu", (event) => {
       if ((event.target as HTMLElement | null)?.closest("input, button")) {
@@ -613,7 +609,7 @@ export class GroupPanel {
       );
       hint.addEventListener("click", (event) => {
         event.stopPropagation();
-        void this.toggleGroupCollapse(group);
+        void this.toggleGroupCollapse(group, event.altKey);
       });
       card.appendChild(hint);
     }
@@ -1198,14 +1194,14 @@ export class GroupPanel {
 
   // ---------------------------------------------------------------- actions
 
-  private async toggleGroupCollapse(group: Group): Promise<void> {
+  private async toggleGroupCollapse(group: Group, altKey = false): Promise<void> {
     // Always derive the next state from the live store, never from the
     // render-time snapshot: a click arriving before the async panel refresh
     // would otherwise send a stale/no-op toggle and feel like a dead click.
     const live = this.deps.groups.getGroup(group.id)?.collapsed ?? group.collapsed;
     if (this.commandAvailable("group.toggleCollapse")) {
-      if (live && this.spaceKey.isHeld() && this.commandAvailable("group.expandSolo")) {
-        // Space + click on a collapsed group expands only that group.
+      if (live && altKey && this.commandAvailable("group.expandSolo")) {
+        // Alt + click on a collapsed group expands only that group.
         await this.exec("group.expandSolo", { groupId: group.id });
         this.forceRender();
         return;
