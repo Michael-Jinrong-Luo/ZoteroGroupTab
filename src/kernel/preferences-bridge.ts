@@ -5,6 +5,7 @@ import { featurePrefKey } from "./feature-settings";
 import type { L10n } from "./contracts";
 import type { ScopedLogger } from "./logger";
 import type { StateStore } from "./state-store";
+import { normalizePreviewShortcut } from "../core/preview-shortcut";
 
 export interface PrefFieldModel {
   key: string;
@@ -154,6 +155,13 @@ export class PreferencesBridge {
           label: l10n.t("grouptab-settings-preview"),
           description: l10n.t("grouptab-settings-preview-desc"),
         },
+        {
+          key: "previewLargeKey",
+          type: "string",
+          value: ui.previewLargeKey,
+          label: l10n.t("grouptab-settings-preview-large-key"),
+          description: l10n.t("grouptab-settings-preview-large-key-desc"),
+        },
       ],
     };
 
@@ -294,6 +302,15 @@ export class PreferencesBridge {
     } else if (key === "previewEnabled") {
       stateStore.mutate((draft) => {
         draft.core.ui.previewEnabled = Boolean(value);
+      });
+      changed = true;
+    } else if (key === "previewLargeKey") {
+      if (typeof value !== "string" || !value.trim()) {
+        return false;
+      }
+      const normalized = normalizePreviewShortcut(value);
+      stateStore.mutate((draft) => {
+        draft.core.ui.previewLargeKey = normalized;
       });
       changed = true;
     }

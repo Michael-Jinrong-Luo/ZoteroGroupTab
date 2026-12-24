@@ -93,6 +93,7 @@ describe("plugin FTL files stay in sync with messages.ts", () => {
       "grouptab-tab-menu",
       "grouptab-hub",
       "grouptab-tab-preview",
+      "grouptab-tab-preview-large",
       // Export file kind markers, not message ids.
       "grouptab-workspace",
       "grouptab-shared-workspace",

@@ -1,4 +1,4 @@
-/* Group Tab 0.3.3 — built from src/, GPL-3.0-only */
+/* Group Tab 0.4.0 — built from src/, GPL-3.0-only */
 "use strict";
 (() => {
   // src/preferences/index.ts

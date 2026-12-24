@@ -43,6 +43,43 @@ async function waitFor<T>(probe: () => T | null | undefined | false, timeoutMs: 
   return probe() || null;
 }
 
+/** Sample a canvas and report whether it has any non-white pixels. */
+function canvasHasInk(canvas: HTMLCanvasElement): boolean {
+  try {
+    if (!canvas || canvas.width <= 0 || canvas.height <= 0) {
+      return false;
+    }
+    const probe = canvas.ownerDocument.createElement("canvas");
+    probe.width = 48;
+    probe.height = 48;
+    const ctx = probe.getContext("2d", { willReadFrequently: true } as any) as
+      | CanvasRenderingContext2D
+      | null;
+    if (!ctx) {
+      return true;
+    }
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, 48, 48);
+    ctx.drawImage(canvas, 0, 0, 48, 48);
+    const data = ctx.getImageData(0, 0, 48, 48).data;
+    let dark = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (
+        (data[i] ?? 255) < 248 ||
+        (data[i + 1] ?? 255) < 248 ||
+        (data[i + 2] ?? 255) < 248
+      ) {
+        dark += 1;
+      }
+    }
+    probe.width = 0;
+    probe.height = 0;
+    return dark >= 8;
+  } catch {
+    return true;
+  }
+}
+
 /**
  * M1 real-machine smoke test, enabled only by the hidden pref
  * `extensions.grouptab.m1.selfTest`. It exercises the real Zotero window,
@@ -90,7 +127,7 @@ export async function runM1Smoke(deps: SmokeDeps): Promise<void> {
       platformVersion: String(Services.appinfo?.platformVersion ?? "unknown"),
       locale: String(Zotero.locale ?? "unknown"),
       windowId,
-      pluginVersion: String(Zotero.GroupTab ? "0.3.3" : "unknown"),
+      pluginVersion: String(Zotero.GroupTab ? "0.4.0" : "unknown"),
     },
     steps,
     passed: false,
@@ -488,6 +525,12 @@ export async function runM1Smoke(deps: SmokeDeps): Promise<void> {
         general?.fields?.some((field: any) => field.key === "previewEnabled" && field.value === true),
         "preview field missing in settings model",
       );
+      assert(
+        general?.fields?.some(
+          (field: any) => field.key === "previewLargeKey" && field.value === "Tab",
+        ),
+        "large-preview shortcut field missing in settings model",
+      );
       const modules = model.sections.find((section: any) => section.id === "modules");
       assert((modules?.features?.length ?? 0) >= 19, `module count ${modules?.features?.length}`);
       assert(
@@ -612,6 +655,7 @@ export async function runM1Smoke(deps: SmokeDeps): Promise<void> {
         5000,
       );
       assert(thumb, "live thumbnail not captured for loaded tab");
+      assert(canvasHasInk(thumb!), "live thumbnail canvas is blank");
       const thumbSize = `${thumb!.width}x${thumb!.height}`;
       (doc.getElementById("tab-bar-container") ?? doc.documentElement).dispatchEvent(
         new (win as any).MouseEvent("mouseout", { bubbles: true, relatedTarget: doc.getElementById("zotero-pane") ?? doc.documentElement }),
@@ -736,6 +780,7 @@ export async function runM1Smoke(deps: SmokeDeps): Promise<void> {
           6000,
         );
         assert(thumb, "live thumbnail not captured for reader tab");
+        assert(canvasHasInk(thumb!), "reader live thumbnail canvas is blank");
         const size = `${thumb!.width}x${thumb!.height}`;
         (doc.getElementById("tab-bar-container") ?? doc.documentElement).dispatchEvent(
           new (win as any).MouseEvent("mouseout", { bubbles: true, relatedTarget: doc.getElementById("zotero-pane") ?? doc.documentElement }),
@@ -766,6 +811,96 @@ export async function runM1Smoke(deps: SmokeDeps): Promise<void> {
           5000,
         );
         assert(backgroundThumb, "preview unavailable for a background tab");
+        assert(canvasHasInk(backgroundThumb!), "background tab thumbnail canvas is blank");
+
+        // Held large preview: while the small preview is visible, holding the
+        // configured shortcut inside the reader frame opens a high-resolution
+        // snapshot. Releasing returns to the small preview and clears the large
+        // canvas bitmap.
+        const readerWindow = ((browserNode as any).contentWindow ??
+          (browserNode as any).contentDocument?.defaultView) as Window | null;
+        assert(readerWindow, "reader contentWindow missing for large preview key test");
+        let readerDoc: Document | null = null;
+        try {
+          readerDoc = readerWindow!.document;
+        } catch {
+          readerDoc = null;
+        }
+        const keyTarget: any = (readerDoc?.body ?? readerDoc ?? readerWindow ?? win) as any;
+        const makeKey = (type: string, key: string, code: string) => {
+          const Ctor = (readerWindow as any)?.KeyboardEvent ?? (win as any).KeyboardEvent;
+          return new Ctor(type, { key, code, bubbles: true, cancelable: true });
+        };
+        keyTarget.dispatchEvent(makeKey("keydown", "Tab", "Tab"));
+        const largeCanvas = await waitFor(() => {
+          const canvas = doc.querySelector(
+            "#grouptab-tab-preview-large .gt-preview-large-canvas",
+          ) as HTMLCanvasElement | null;
+          return canvas && !canvas.hidden && canvas.width > 0 && canvas.height > 0
+            ? canvas
+            : null;
+        }, 8000);
+        assert(largeCanvas, "large preview did not appear while Tab was held");
+        assert(canvasHasInk(largeCanvas!), "large preview canvas is blank");
+        assert(
+          largeCanvas!.width > backgroundThumb!.width * 1.5,
+          `large preview is not higher resolution: ${largeCanvas!.width} vs ${backgroundThumb!.width}`,
+        );
+        assert(
+          doc.querySelector("#grouptab-tab-preview"),
+          "small preview card disappeared while the large preview was held",
+        );
+        keyTarget.dispatchEvent(makeKey("keyup", "Tab", "Tab"));
+        const largeClosed = await waitFor(
+          () => (!doc.querySelector("#grouptab-tab-preview-large") ? true : null),
+          2500,
+        );
+        assert(largeClosed, "large preview did not close when Tab was released");
+        assert(
+          largeCanvas!.width === 0 && largeCanvas!.height === 0,
+          "large preview canvas bitmap was not cleared on release",
+        );
+        assert(
+          doc.querySelector("#grouptab-tab-preview"),
+          "small preview missing after the large preview closed",
+        );
+
+        // The shortcut is configurable: Tab alone must not open the large
+        // preview while Tab+A is configured, and completing the chord does.
+        assert(
+          (await deps.execute("ui.setPreviewLargeKey", { key: "Tab+A" })).ok,
+          "set large-preview shortcut failed",
+        );
+        keyTarget.dispatchEvent(makeKey("keydown", "Tab", "Tab"));
+        await delay(350);
+        assert(
+          !doc.querySelector("#grouptab-tab-preview-large"),
+          "large preview opened on a partial Tab+A chord",
+        );
+        keyTarget.dispatchEvent(makeKey("keydown", "a", "KeyA"));
+        const comboCanvas = await waitFor(() => {
+          const canvas = doc.querySelector(
+            "#grouptab-tab-preview-large .gt-preview-large-canvas",
+          ) as HTMLCanvasElement | null;
+          return canvas && !canvas.hidden && canvas.width > 0 ? canvas : null;
+        }, 8000);
+        assert(comboCanvas, "large preview did not open for the Tab+A chord");
+        keyTarget.dispatchEvent(makeKey("keyup", "Tab", "Tab"));
+        const comboClosed = await waitFor(
+          () => (!doc.querySelector("#grouptab-tab-preview-large") ? true : null),
+          2500,
+        );
+        assert(comboClosed, "large preview did not close when one chord key was released");
+        assert(
+          comboCanvas!.width === 0 && comboCanvas!.height === 0,
+          "chord large preview canvas bitmap was not cleared on release",
+        );
+        keyTarget.dispatchEvent(makeKey("keyup", "a", "KeyA"));
+        assert(
+          (await deps.execute("ui.setPreviewLargeKey", { key: "Tab" })).ok,
+          "restore large-preview shortcut failed",
+        );
+
         (doc.getElementById("tab-bar-container") ?? doc.documentElement).dispatchEvent(
           new (win as any).MouseEvent("mouseout", { bubbles: true, relatedTarget: doc.getElementById("zotero-pane") ?? doc.documentElement }),
         );
@@ -812,6 +947,7 @@ export async function runM1Smoke(deps: SmokeDeps): Promise<void> {
           9000,
         );
         assert(wokenThumb, "preview unavailable for an unloaded background tab");
+        assert(canvasHasInk(wokenThumb!), "unloaded tab thumbnail canvas is blank");
         assert(
           tabPort.getSelectedTabId(windowId) === tabA,
           "waking a tab for preview changed the selected tab",
@@ -897,7 +1033,7 @@ export async function runM1Smoke(deps: SmokeDeps): Promise<void> {
           stillLoaded && !String(stillLoaded.rawType ?? "").endsWith("-unloaded"),
           `preview-woken tab was unloaded after leave (flicker loop): ${stillLoaded?.rawType}`,
         );
-        return `readerThumb=${size} unloadedPreview=wake+adopt+stayLoaded`;
+        return `readerThumb=${size} unloadedPreview=wake+adopt+stayLoaded large=Tab+chord`;
       } finally {
         if (readerTabId && tabPort.listTabs(windowId).some((tab) => tab.tabId === readerTabId)) {
           await deps.execute("tab.close", { tabId: readerTabId });

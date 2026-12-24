@@ -1,3 +1,8 @@
+import {
+  DEFAULT_LARGE_PREVIEW_SHORTCUT,
+  normalizePreviewShortcut,
+} from "../preview-shortcut";
+
 export type GroupId = string;
 export type TabId = string;
 export type WindowId = string;
@@ -118,6 +123,11 @@ export interface UiState {
   /** Show hover preview cards for tabs in the sidebar and native tab bar. */
   previewEnabled: boolean;
   /**
+   * Key or key combination held while a hover preview is showing to switch to
+   * the large/high-resolution preview (e.g. "Tab" or "Tab+A").
+   */
+  previewLargeKey: string;
+  /**
    * Last dragged position (viewport CSS px) of the floating "Show panel"
    * button. `null` keeps the default right/top anchor and lets it follow the
    * window's right edge.
@@ -153,6 +163,7 @@ export function createDefaultUiState(): UiState {
     panelWidth: 320,
     panelHeight: 240,
     previewEnabled: true,
+    previewLargeKey: DEFAULT_LARGE_PREVIEW_SHORTCUT,
     launcherPosition: null,
   };
 }
@@ -293,6 +304,7 @@ export function normalizeState(raw: unknown, now = Date.now()): StateFile {
         ? ui.panelHeight
         : 240,
     previewEnabled: ui.previewEnabled !== false,
+    previewLargeKey: normalizePreviewShortcut(ui.previewLargeKey),
     launcherPosition,
   };
 

@@ -94,4 +94,4 @@ The first M4 sync transport is a user-chosen directory; WebDAV or a hosted servi
 
 ## 6. Versioning
 
-`Zotero.GroupTab.api.apiVersion` is `1`. Additive methods keep the version; removing or changing the meaning of a documented method/field bumps it. The core version is independent (currently 0.3.3).
+`Zotero.GroupTab.api.apiVersion` is `1`. Additive methods keep the version; removing or changing the meaning of a documented method/field bumps it. The core version is independent (currently 0.4.0).

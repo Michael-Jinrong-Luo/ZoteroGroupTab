@@ -245,6 +245,8 @@ M4 adds open windows (v0.2.0): `groupArchive` service and `group:beforeArchive` 
 
 v0.3.0 open windows: `group.expandSolo` (Alt + click solo expansion since v0.3.3; also a group menu entry), the `group.archiveNote` / `group:archiveNoteUpdated`, `groupArchive.open`, read-only shared workspaces (`workspace.exportShared` / `workspace.importShared`, events `workspace:shared_exported` / `workspace:shared_imported`), and the `help-onboarding` feature (`help.openGuide`, `help.showWelcome`, Guide hub slot). Archive search and optional notes are inside the existing `group-archive` feature; no core changes are needed to add more archive actions. The v0.3.3 runtime chooser (`MenuActionItem`) now receives the click event in `onSelect(event)` and supports an optional `onContextMenu(event)`; the collapsed-group `⋯ N` overflow chooser uses these for Alt + click solo expansion and right-click group actions.
 
+v0.4.0 adds the held large hover preview: the UI setting `core.ui.previewLargeKey` (default `Tab`; chords such as `Tab+A` are accepted) and the `ui.setPreviewLargeKey` command. The preview feature reads this setting through the state store and attaches key listeners to tab content frames while the preview is showing; no new public API is required.
+
 ## 8. Guardrails (Preventing "Open" from Becoming "Uncontrolled")
 
 - **Ownership**: every contribution item, data namespace, and log scope carries an `owner`; the diagnostics panel can list "who registered what" for conflict troubleshooting.

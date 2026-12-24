@@ -2,6 +2,26 @@
 
 This project adheres to [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) and Semantic Versioning.
 
+## [0.4.0] - 2026-12-25
+
+### Added
+
+- **Held large tab preview**: while the normal hover preview is showing, hold the large-preview shortcut — **Tab** by default — to open a large, centred, high-resolution snapshot of the tab's live content (the PDF reader's current page / note view). Release the key to return immediately to the small preview. The large snapshot is captured on demand with `drawSnapshot` at up to 1400 px wide (capped at ~4 MP) and the large canvas bitmap is zeroed and removed as soon as the key is released or the hover ends, so no large bitmap is retained. See the [large-preview screenshot](README.md#hold-tab-for-a-large-live-preview).
+- **Configurable shortcut**: `Zotero Settings → Group Tab → General → Large preview shortcut` (state `core.ui.previewLargeKey`, default `Tab`). Chords are supported with `+`, e.g. `Tab+A`: all keys must be held at once to open the large preview; releasing any of them closes it. New `ui.setPreviewLargeKey` command; settings normalizer/parser in `src/core/preview-shortcut.ts`.
+- **Works while a PDF/note frame has keyboard focus**: key listeners are attached to both the Zotero window and every accessible tab content window while a preview is visible, because key events inside a focused reader/note iframe do not bubble to the chrome window. Frame listeners are refreshed while the large preview is held.
+
+### Fixed
+
+- **Blank small thumbnails**: a `drawSnapshot` result that is blank white/transparent is no longer accepted and drawn. The capture now activates the frame's `docShellIsActive`, samples the snapshot for visible content, retries briefly (2×150 ms per tick), and keeps retrying each 900 ms tick while showing “Loading preview…”; after repeated blank results it falls back to the placeholder instead of a blank canvas. This covers loaded background tabs, freshly woken `reader-unloaded` tabs, and reader paints that arrive late.
+- Space remains reserved for the PDF reader; the new shortcut defaults to Tab and never handles Space.
+
+### Tests
+
+- 70 unit tests passing (13 files); 41-step smoke tests pass on Zotero 10.0.11 and 9.0.3 (9.0.3 had one transient LRU timing failure on the first run and passed on retry).
+- New smoke assertions: small preview canvases (loaded note, reader, background reader, unloaded reader) must contain non-white pixels (`canvasHasInk`); reader step holds **Tab inside the reader frame document** → large canvas appears, contains ink and is >1.5× the small canvas width; the small card remains; releasing Tab removes the overlay and zeroes the large canvas bitmap. It then sets `Tab+A`, verifies a partial Tab chord does not open the large preview, opens it with Tab+A, releases one key to close, verifies the bitmap is zeroed, and restores `Tab`.
+- Settings model smoke now checks the `previewLargeKey` field (default `Tab`).
+- Version bumped to `0.4.0`.
+
 ## [0.3.3] - 2026-12-23
 
 ### Changed

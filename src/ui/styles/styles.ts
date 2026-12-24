@@ -1495,6 +1495,93 @@ export const UI_CSS = `
   text-align: right;
 }
 
+/* Held large preview: a pointer-transparent, centred high-resolution card. */
+.gt-tab-preview-large {
+  position: fixed;
+  inset: 0;
+  z-index: 2147481600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+.gt-tab-preview-large[hidden] {
+  display: none !important;
+}
+.gt-preview-large-card {
+  display: flex;
+  flex-direction: column;
+  max-width: calc(100vw - 48px);
+  max-height: calc(100vh - 48px);
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid var(--gt-border);
+  background: var(--gt-bg-elevated);
+  color: var(--gt-fg);
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.38), 0 2px 8px rgba(0, 0, 0, 0.2);
+  pointer-events: none;
+  -moz-window-dragging: no-drag;
+}
+.gt-preview-large-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--gt-border-soft);
+  background: var(--gt-bg-elevated);
+  font-size: 12px;
+}
+.gt-preview-large-kind {
+  flex: 0 0 auto;
+  display: flex;
+  color: var(--gt-muted);
+}
+.gt-preview-large-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 650;
+}
+.gt-preview-large-hint {
+  flex: 0 0 auto;
+  margin-left: auto;
+  color: var(--gt-faint);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.gt-preview-large-body {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #ffffff;
+}
+.gt-preview-large-canvas {
+  display: block;
+  max-width: 100%;
+  object-fit: contain;
+  background: #ffffff;
+}
+.gt-preview-large-canvas[hidden] {
+  display: none !important;
+}
+.gt-preview-large-placeholder {
+  min-width: 320px;
+  padding: 70px 60px;
+  text-align: center;
+  color: var(--gt-muted);
+  background: var(--gt-bg-sunken);
+  font-size: 12px;
+}
+.gt-preview-large-placeholder[hidden] {
+  display: none !important;
+}
+
 /* -------------------------------------------------------------- modal */
 .gt-modal-backdrop {
   position: fixed;

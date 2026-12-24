@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Group Tab",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "description": "Tab groups and research workspaces for Zotero.",
   "author": "Group Tab contributors",
   "homepage_url": "https://github.com/Michael-Jinrong-Luo/ZoteroGroupTab",

@@ -8,6 +8,7 @@ import type {
 import type { TabPort } from "../../core/ports";
 import type { FeatureManager } from "../../kernel/feature-manager";
 import type { StateStore } from "../../kernel/state-store";
+import { normalizePreviewShortcut } from "../../core/preview-shortcut";
 
 const MIN_PANEL_WIDTH = 220;
 const MAX_PANEL_WIDTH = 640;
@@ -72,6 +73,22 @@ const commands: CommandContribution[] = [
         draft.core.ui.previewEnabled = enabled;
       });
       return enabled;
+    },
+  },
+  {
+    id: "ui.setPreviewLargeKey",
+    title: "grouptab-settings-preview-large-key",
+    async run(args, ctx) {
+      const store = ctx.services.get<StateStore>("stateStore");
+      const key = String(args?.key ?? "").trim();
+      if (!key) {
+        return false;
+      }
+      const normalized = normalizePreviewShortcut(key);
+      store.mutate((draft) => {
+        draft.core.ui.previewLargeKey = normalized;
+      });
+      return normalized;
     },
   },
   {

@@ -27,7 +27,7 @@
 
 ![Group Tab workspace in Zotero: colored tab groups, a PDF reader, and the Group Tab sidebar](docs/assets/screenshots/workspace.png)
 
-<p align="center"><sub>A real Zotero window with four color-coded groups, native colored tabs, and the Group Tab sidebar. Screenshots use a synthetic demo library unless noted; the collapsed-group and native-tab selection captures are from a real library.</sub></p>
+<p align="center"><sub>A real Zotero window with four color-coded groups, native colored tabs, and the Group Tab sidebar. Screenshots use a synthetic demo library unless noted; the collapsed-group, native-tab selection, and large-preview captures are from a real library.</sub></p>
 
 ### Collapsed groups in the menu bar
 
@@ -40,6 +40,12 @@
 ![Hover preview showing a live note thumbnail, title, group, and tags](docs/assets/screenshots/hover-preview.png)
 
 <p align="center"><sub>Hover a tab or sidebar row to see a live thumbnail, the full title, group, tags, and reading status — without switching tabs.</sub></p>
+
+### Hold Tab for a large live preview
+
+![Large live preview of a PDF page over Zotero, opened while hovering its tab](docs/assets/screenshots/large-preview.png)
+
+<p align="center"><sub>While the hover preview is showing, hold <strong>Tab</strong> (configurable, e.g. <code>Tab+A</code>) to inspect the current PDF page or note at large size — no tab switch needed. Release to return to the small preview.</sub></p>
 
 ### Ctrl/Shift multi-select on Zotero's native tab bar
 
@@ -61,7 +67,7 @@
 
 ![Group Tab settings pane in Zotero Settings](docs/assets/screenshots/settings.png)
 
-<p align="center"><sub>All configuration lives in <strong>Zotero Settings → Group Tab</strong>: sidebar layout, hover previews, and per-module switches.</sub></p>
+<p align="center"><sub>All configuration lives in <strong>Zotero Settings → Group Tab</strong>: sidebar layout, hover previews and the large-preview shortcut, and per-module switches.</sub></p>
 
 ---
 
@@ -71,7 +77,7 @@ Zotero already keeps your PDFs, notes, and library views one tab away from each 
 
 - **Group related tabs** by paper, chapter, course, or research question.
 - **Collapse a group** into one pill and bring it back with a single click.
-- **See what a tab contains** before opening it with a live hover preview.
+- **See what a tab contains** before opening it — hover for a live thumbnail, then hold Tab for a large live view.
 - **Select several native tabs at once** with Ctrl/Cmd and Shift, then group or close them together.
 - **Save an entire working context** as a workspace and restore it later.
 - **Let rules and collections keep new tabs organized** while you read.
@@ -92,7 +98,7 @@ It is local-first, does not duplicate tab content, and never writes to `zotero.s
 
 ### Reading and research
 
-- **Live hover previews** show a real-time thumbnail of the tab content (reader or note) with full title, authors/year/publication, tags, group, and reading status. The preview is toggleable and hides Zotero's duplicate tooltip.
+- **Live hover previews** show a real-time thumbnail of the tab content (reader or note) with full title, authors/year/publication, tags, group, and reading status. The preview is toggleable and hides Zotero's duplicate tooltip. While it is showing, hold **Tab** (configurable, e.g. `Tab+A`, in **Settings → Group Tab → General → Large preview shortcut**) to open a large, clear live preview of the current PDF page or note view — without switching tabs or opening the tab. Release to return to the small preview and free the large bitmap. Blank captures are retried (including background/woken reader tabs) instead of showing an empty thumbnail.
 - **Vertical-tab sidebar** with collapsible group cards, search, drag-to-group, drag-to-reorder, ungrouped and pinned sections, reading-status dots, and per-group progress.
 - **Reading queue** tracks *to read → reading → done* per item across tabs and workspaces, with per-group progress and a **Next unread** jump.
 - **Project notes** bind a Zotero note to a group as its working home; deleting the group only removes the binding.
@@ -146,7 +152,7 @@ To upgrade, install the new `.xpi` over the existing Group Tab plugin and restar
 2. Right-click a native tab and choose **New group from this tab**, or drag tabs onto a group in the sidebar.
 3. Click a group pill or a sidebar group header to collapse or expand it. Hold **Alt** while clicking to expand only that group.
 4. **Ctrl/Cmd+click** individual native tabs, or **Shift+click** a range. Use the action bar to create a group, add the selection to a group, remove it, or close it.
-5. Hover a tab to preview it. Open the tools hub from the Group Tab sidebar header to save a workspace, check the reading queue, create rules, or recover a snapshot.
+5. Hover a tab to preview it; while the preview is visible, hold **Tab** for a large live view of the current content without opening the tab (the shortcut is configurable). Open the tools hub from the Group Tab sidebar header to save a workspace, check the reading queue, create rules, or recover a snapshot.
 
 ## Compatibility and data
 
@@ -159,7 +165,7 @@ To upgrade, install the new `.xpi` over the existing Group Tab plugin and restar
 | Sync | JSON import/export, read-only shared packages, optional directory sync; no hosted sync |
 | License | GPL-3.0 |
 
-Current release: **v0.3.3** (December 2026). The M4 feature set is complete; current work focuses on polish, compatibility, and real-world testing. See the [changelog](CHANGELOG.md).
+Current release: **v0.4.0** (December 2026). The M4 feature set is complete; current work focuses on polish, compatibility, and real-world testing. See the [changelog](CHANGELOG.md).
 
 ## Documentation
 
