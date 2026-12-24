@@ -9,7 +9,7 @@
     <a href="LICENSE"><img src="https://img.shields.io/github/license/Michael-Jinrong-Luo/ZoteroGroupTab?style=flat-square&color=d97a2b" alt="License: GPL-3.0"></a>
     <img src="https://img.shields.io/badge/TypeScript-5.x-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript">
     <img src="https://img.shields.io/badge/local--first-data-3f8f4f?style=flat-square" alt="Local-first">
-    <img src="https://img.shields.io/badge/API-v1-7a5bd0?style=flat-square" alt="Public extension API v1">
+    <a href="https://zotero-chinese.com/en/plugins/Michael-Jinrong-Luo/ZoteroGroupTab"><img src="https://zotero-chinese.com/badges/listed.svg" alt="Listed in Zotero Chinese"></a>
     <a href="README.zh-CN.md"><img src="https://img.shields.io/badge/docs-English%20%7C%20%E4%B8%AD%E6%96%87-3f8f4f?style=flat-square" alt="Documentation languages"></a>
   </p>
   <p>
@@ -85,7 +85,7 @@ It is local-first, does not duplicate tab content, and never writes to `zotero.s
 - Create, rename, recolor, reorder, lock, collapse, focus, close, archive, and restore groups.
 - Native Zotero tabs are painted with their group color; group pills live in the tab strip or, when collapsed, in the menu bar after **Help**.
 - Collapse modes: `auto` (default), `native`, `panel`, and `off`. If native hiding is unavailable, Group Tab degrades to panel-only collapse.
-- **Space + click** a collapsed group to expand only that group and collapse the others.
+- **Alt + click** a collapsed group to expand only that group and collapse the others. The collapsed-group **⋯ N** chooser also supports right-click for group actions and **Alt + click** to solo-expand an entry.
 - **Ctrl/Cmd+click** toggles a native tab in the multi-selection; **Shift+click** selects a range. The selection bar offers **Add to group**, **New group**, **Remove**, and **Close**. The sidebar supports the same selection model.
 - The native tab context menu gains **Add to group**, **New group from this tab**, **Remove from group**, **Collapse / Expand group**, **Focus group**, and **Close selected tabs** — including for multi-selections.
 - Undo for closing groups and deleting groups, plus reconciliation of tab bindings after restart.
@@ -144,7 +144,7 @@ To upgrade, install the new `.xpi` over the existing Group Tab plugin and restar
 
 1. Open a few PDFs or notes in Zotero.
 2. Right-click a native tab and choose **New group from this tab**, or drag tabs onto a group in the sidebar.
-3. Click a group pill or a sidebar group header to collapse or expand it. Hold **Space** while clicking to expand only that group.
+3. Click a group pill or a sidebar group header to collapse or expand it. Hold **Alt** while clicking to expand only that group.
 4. **Ctrl/Cmd+click** individual native tabs, or **Shift+click** a range. Use the action bar to create a group, add the selection to a group, remove it, or close it.
 5. Hover a tab to preview it. Open the tools hub from the Group Tab sidebar header to save a workspace, check the reading queue, create rules, or recover a snapshot.
 
@@ -159,7 +159,7 @@ To upgrade, install the new `.xpi` over the existing Group Tab plugin and restar
 | Sync | JSON import/export, read-only shared packages, optional directory sync; no hosted sync |
 | License | GPL-3.0 |
 
-Current release: **v0.3.2** (December 2026). The M4 feature set is complete; current work focuses on polish, compatibility, and real-world testing. See the [changelog](CHANGELOG.md).
+Current release: **v0.3.3** (December 2026). The M4 feature set is complete; current work focuses on polish, compatibility, and real-world testing. See the [changelog](CHANGELOG.md).
 
 ## Documentation
 

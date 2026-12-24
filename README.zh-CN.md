@@ -9,7 +9,7 @@
     <a href="LICENSE"><img src="https://img.shields.io/github/license/Michael-Jinrong-Luo/ZoteroGroupTab?style=flat-square&color=d97a2b" alt="许可证：GPL-3.0"></a>
     <img src="https://img.shields.io/badge/TypeScript-5.x-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript">
     <img src="https://img.shields.io/badge/local--first-data-3f8f4f?style=flat-square" alt="本地优先">
-    <img src="https://img.shields.io/badge/API-v1-7a5bd0?style=flat-square" alt="公开扩展 API v1">
+    <a href="https://zotero-chinese.com/plugins/Michael-Jinrong-Luo/ZoteroGroupTab"><img src="https://zotero-chinese.com/badges/listed.svg" alt="已收录于 Zotero 中文社区"></a>
     <a href="README.md"><img src="https://img.shields.io/badge/docs-English%20%7C%20%E4%B8%AD%E6%96%87-3f8f4f?style=flat-square" alt="文档语言"></a>
   </p>
   <p>
@@ -85,7 +85,7 @@ Zotero 已经把 PDF、笔记和文库视图放在触手可及的标签页里。
 - 创建、重命名、换色、排序、锁定、折叠、聚焦、关闭、归档和恢复分组。
 - Zotero 原生标签直接使用分组色；分组胶囊位于标签栏，折叠后移到菜单栏 **Help** 右侧。
 - 折叠模式支持 `auto`（默认）、`native`、`panel` 和 `off`；原生隐藏不可用时自动降级为仅在面板内折叠。
-- 按住 **Space** 点击折叠的分组，只展开该组并折叠其他组。
+- 按住 **Alt** 点击折叠的分组，只展开该组并折叠其他组。折叠分组溢出的 **⋯ N** 选择器同样支持右键打开分组菜单，以及 **Alt + 点击**只展开所选项。
 - **Ctrl/Cmd + 点击**切换原生标签页的多选状态；**Shift + 点击**选择连续区间。多选操作条提供**加入分组**、**新建分组**、**移出**和**关闭**；侧边栏也支持同样的多选方式。
 - 原生标签右键菜单新增**加入分组**、**用此标签新建分组**、**移出分组**、**折叠 / 展开分组**、**聚焦分组**和**关闭选中的标签**；多选时同样可用。
 - 支持撤销关闭 / 删除分组，并在重启后核对标签绑定。
@@ -144,7 +144,7 @@ Zotero 已经把 PDF、笔记和文库视图放在触手可及的标签页里。
 
 1. 在 Zotero 中打开几篇 PDF 或笔记。
 2. 右键原生标签选择**用此标签新建分组**，或在侧边栏把标签拖到分组上。
-3. 点击分组胶囊或侧边栏分组标题即可折叠 / 展开；按住 **Space** 再点击，只展开该组。
+3. 点击分组胶囊或侧边栏分组标题即可折叠 / 展开；按住 **Alt** 再点击，只展开该组。
 4. **Ctrl/Cmd + 点击**原生标签页可逐个切换选择，**Shift + 点击**可选择连续区间；用操作条新建分组、加入分组、移出或一起关闭。
 5. 悬停标签可预览内容。点击侧边栏头部的工具中心入口，可保存工作区、查看阅读队列、创建规则或恢复快照。
 
@@ -159,7 +159,7 @@ Zotero 已经把 PDF、笔记和文库视图放在触手可及的标签页里。
 | 同步 | JSON 导入导出、只读共享包、可选的目录同步；不提供托管同步服务 |
 | 许可证 | GPL-3.0 |
 
-当前版本：**v0.3.2**（2026 年 12 月）。M4 功能集已完成；现阶段重点是体验打磨、兼容性与真实环境验证。详见 [CHANGELOG](CHANGELOG.md)。
+当前版本：**v0.3.3**（2026 年 12 月）。M4 功能集已完成；现阶段重点是体验打磨、兼容性与真实环境验证。详见 [CHANGELOG](CHANGELOG.md)。
 
 ## 文档
 
